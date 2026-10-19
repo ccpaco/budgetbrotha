@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1f6f5c">
+  <title>Accounts · BudgetBrotha</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="styles.css">
+  <script type="importmap">{ "imports": { "dexie": "./vendor/dexie.mjs" } }</script>
+  <script type="module" src="js/accounts.js"></script>
+</head>
+<body>
+  <header class="app-header"><h1>BudgetBrotha</h1></header>
+  <nav class="tabs">
+    <a href="index.html">Overview</a>
+    <a href="accounts.html">Accounts</a>
+    <a href="transactions.html">Transactions</a>
+    <a href="categories.html">Categories</a>
+  </nav>
+
+  <main>
+    <section class="card">
+      <h2>Bank accounts</h2>
+      <form id="account-form" class="form" novalidate>
+        <label>Name
+          <input name="name" autocomplete="off" placeholder="e.g. Chase Checking" required>
+        </label>
+        <label>Type
+          <select name="type">
+            <option value="checking">Checking</option>
+            <option value="savings">Savings</option>
+            <option value="credit">Credit card</option>
+            <option value="cash">Cash</option>
+          </select>
+        </label>
+        <label>Starting balance
+          <input name="openingBalance" inputmode="decimal" placeholder="0.00">
+          <small class="muted">For credit cards, enter what you owe as a negative number.</small>
+        </label>
+        <p id="form-message" class="form-message" role="alert"></p>
+        <div class="form-actions">
+          <button id="submit-button" type="submit">Add account</button>
+          <button id="cancel-button" type="button" class="secondary" hidden>Cancel</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="card">
+      <ul id="account-list" class="list"></ul>
+    </section>
+  </main>
+</body>
+</html>

@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1f6f5c">
+  <title>Transactions · BudgetBrotha</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="styles.css">
+  <script type="importmap">{ "imports": { "dexie": "./vendor/dexie.mjs" } }</script>
+  <script type="module" src="js/transactions.js"></script>
+</head>
+<body>
+  <header class="app-header"><h1>BudgetBrotha</h1></header>
+  <nav class="tabs">
+    <a href="index.html">Overview</a>
+    <a href="accounts.html">Accounts</a>
+    <a href="transactions.html">Transactions</a>
+    <a href="categories.html">Categories</a>
+  </nav>
+
+  <main>
+    <section class="card">
+      <h2>Add a transaction</h2>
+      <p id="no-accounts" class="muted" hidden>
+        You need an account first. <a href="accounts.html">Add a bank account</a>.
+      </p>
+      <form id="transaction-form" class="form" novalidate>
+        <div class="form-grid">
+          <label>Type
+            <select name="type">
+              <option value="expense">Purchase</option>
+              <option value="income">Income</option>
+            </select>
+          </label>
+          <label>Amount
+            <input name="amount" inputmode="decimal" placeholder="0.00" required>
+          </label>
+          <label>Date
+            <input name="date" type="date" required>
+          </label>
+          <label>Account
+            <select name="accountId"></select>
+          </label>
+        </div>
+        <label>Category
+          <select name="categoryId"></select>
+        </label>
+        <label>Description
+          <input name="description" autocomplete="off" placeholder="e.g. Costco">
+        </label>
+        <p id="form-message" class="form-message" role="alert"></p>
+        <div class="form-actions">
+          <button id="submit-button" type="submit">Add transaction</button>
+          <button id="cancel-button" type="button" class="secondary" hidden>Cancel</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2>History</h2>
+      <ul id="transaction-list" class="list"></ul>
+    </section>
+  </main>
+</body>
+</html>

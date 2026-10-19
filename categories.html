@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1f6f5c">
+  <title>Categories · BudgetBrotha</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="styles.css">
+  <script type="importmap">{ "imports": { "dexie": "./vendor/dexie.mjs" } }</script>
+  <script type="module" src="js/categories.js"></script>
+</head>
+<body>
+  <header class="app-header"><h1>BudgetBrotha</h1></header>
+  <nav class="tabs">
+    <a href="index.html">Overview</a>
+    <a href="accounts.html">Accounts</a>
+    <a href="transactions.html">Transactions</a>
+    <a href="categories.html">Categories</a>
+  </nav>
+
+  <main>
+    <section class="card">
+      <h2>Spending categories</h2>
+      <form id="category-form" class="form" novalidate>
+        <div class="form-grid">
+          <label>Name
+            <input name="name" autocomplete="off" placeholder="e.g. Groceries" required>
+          </label>
+          <label>Used for
+            <select name="kind">
+              <option value="expense">Purchases</option>
+              <option value="income">Income</option>
+            </select>
+          </label>
+        </div>
+        <p id="form-message" class="form-message" role="alert"></p>
+        <div class="form-actions">
+          <button id="submit-button" type="submit">Add category</button>
+          <button id="cancel-button" type="button" class="secondary" hidden>Cancel</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2>Purchases</h2>
+      <ul id="expense-list" class="list"></ul>
+    </section>
+
+    <section class="card">
+      <h2>Income</h2>
+      <ul id="income-list" class="list"></ul>
+    </section>
+  </main>
+</body>
+</html>

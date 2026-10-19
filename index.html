@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1f6f5c">
+  <title>BudgetBrotha</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="styles.css">
+  <script type="importmap">{ "imports": { "dexie": "./vendor/dexie.mjs" } }</script>
+  <script type="module" src="js/home.js"></script>
+</head>
+<body>
+  <header class="app-header"><h1>BudgetBrotha</h1></header>
+  <nav class="tabs">
+    <a href="index.html">Overview</a>
+    <a href="accounts.html">Accounts</a>
+    <a href="transactions.html">Transactions</a>
+    <a href="categories.html">Categories</a>
+  </nav>
+
+  <main>
+    <section class="card stats">
+      <div>
+        <span class="muted">Total balance</span>
+        <strong id="total-balance" class="big">$0.00</strong>
+      </div>
+      <div>
+        <span class="muted">Income · <span id="month-label"></span></span>
+        <strong id="month-income" class="positive">$0.00</strong>
+      </div>
+      <div>
+        <span class="muted">Spent · this month</span>
+        <strong id="month-spent" class="negative">$0.00</strong>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Accounts</h2>
+      <ul id="account-summary" class="list"></ul>
+    </section>
+
+    <section class="card">
+      <h2>Spending by category</h2>
+      <ul id="spending-summary" class="list"></ul>
+    </section>
+  </main>
+</body>
+</html>

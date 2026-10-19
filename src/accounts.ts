@@ -1,0 +1,103 @@
+import { db, newId, accountBalances, type AccountType } from "./db.js";
+import { $, el, field, initPage, formatMoney, parseMoney, centsToInput, setMessage } from "./ui.js";
+
+initPage();
+
+const TYPE_LABELS: Record<AccountType, string> = {
+  checking: "Checking",
+  savings: "Savings",
+  credit: "Credit card",
+  cash: "Cash",
+};
+
+const form = $<HTMLFormElement>("#account-form");
+const list = $<HTMLUListElement>("#account-list");
+const submitButton = $<HTMLButtonElement>("#submit-button");
+const cancelButton = $<HTMLButtonElement>("#cancel-button");
+let editingId: string | null = null;
+
+form.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const data = new FormData(form);
+  const name = String(data.get("name") ?? "").trim();
+  const type = data.get("type") as AccountType;
+  const openingBalance = parseMoney(String(data.get("openingBalance") || "0"));
+
+  if (!name) return setMessage("Give the account a name.");
+  if (openingBalance === null) return setMessage("Starting balance must be a number like 1250.00.");
+
+  if (editingId) {
+    await db.accounts.update(editingId, { name, type, openingBalance });
+  } else {
+    await db.accounts.add({ id: newId(), name, type, openingBalance, createdAt: new Date().toISOString() });
+  }
+  resetForm();
+  await render();
+});
+
+cancelButton.addEventListener("click", resetForm);
+
+list.addEventListener("click", async (event) => {
+  const button = (event.target as Element).closest<HTMLButtonElement>("button[data-action]");
+  if (!button) return;
+  const id = button.dataset.id!;
+
+  if (button.dataset.action === "edit") {
+    const account = await db.accounts.get(id);
+    if (!account) return;
+    editingId = id;
+    field(form, "name").value = account.name;
+    field<HTMLSelectElement>(form, "type").value = account.type;
+    field(form, "openingBalance").value = centsToInput(account.openingBalance);
+    submitButton.textContent = "Save changes";
+    cancelButton.hidden = false;
+    form.scrollIntoView({ behavior: "smooth" });
+  }
+
+  if (button.dataset.action === "delete") {
+    const used = await db.transactions.where("accountId").equals(id).count();
+    if (used > 0) return setMessage(`This account has ${used} transaction(s). Delete or move them first.`);
+    if (!confirm("Delete this account?")) return;
+    await db.accounts.delete(id);
+    if (editingId === id) resetForm();
+    await render();
+  }
+});
+
+function resetForm(): void {
+  editingId = null;
+  form.reset();
+  submitButton.textContent = "Add account";
+  cancelButton.hidden = true;
+  setMessage("");
+}
+
+async function render(): Promise<void> {
+  const [accounts, balances] = await Promise.all([db.accounts.orderBy("name").toArray(), accountBalances()]);
+
+  if (accounts.length === 0) {
+    list.replaceChildren(el("li", { className: "empty" }, "No accounts yet. Add your first one above."));
+    return;
+  }
+
+  list.replaceChildren(
+    ...accounts.map((account) => {
+      const balance = balances.get(account.id) ?? 0;
+      return el(
+        "li",
+        { className: "row" },
+        el("div", { className: "row-main" },
+          el("strong", {}, account.name),
+          el("span", { className: "muted" }, TYPE_LABELS[account.type]),
+        ),
+        el("span", { className: `amount ${balance < 0 ? "negative" : ""}` }, formatMoney(balance)),
+        el("div", { className: "row-actions" },
+          el("button", { type: "button", className: "link", dataset: { action: "edit", id: account.id } }, "Edit"),
+          el("button", { type: "button", className: "link danger", dataset: { action: "delete", id: account.id } }, "Delete"),
+        ),
+      );
+    }),
+  );
+}
+
+render();
