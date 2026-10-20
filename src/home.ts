@@ -1,5 +1,6 @@
 import { db, accountBalances } from "./db.js";
-import { $, el, initPage, formatMoney } from "./ui.js";
+import { addMonths, dueDate } from "./dates.js";
+import { $, el, initPage, formatMoney, formatDate } from "./ui.js";
 
 initPage();
 
@@ -8,12 +9,37 @@ async function render(): Promise<void> {
   const monthPrefix = now.toLocaleDateString("en-CA").slice(0, 7); // YYYY-MM
   $("#month-label").textContent = now.toLocaleDateString(undefined, { month: "long", year: "numeric" });
 
-  const [accounts, balances, categories, monthTx] = await Promise.all([
+  const [accounts, balances, categories, monthTx, bills] = await Promise.all([
     db.accounts.orderBy("name").toArray(),
     accountBalances(),
     db.categories.toArray(),
     db.transactions.where("date").startsWith(monthPrefix).toArray(),
+    db.bills.toArray(),
   ]);
+
+  // Due bills were already posted on startup, so anything whose next month is this month is still to come.
+  const upcoming = bills
+    .filter((b) => b.active && addMonths(b.lastPostedMonth, 1) === monthPrefix)
+    .map((b) => ({ ...b, due: dueDate(monthPrefix, b.dayOfMonth) }))
+    .sort((a, b) => a.due.localeCompare(b.due));
+  const upcomingTotal = upcoming.reduce((sum, b) => sum + (b.type === "income" ? b.amount : -b.amount), 0);
+
+  $("#upcoming-total").textContent = upcoming.length ? `· ${formatMoney(upcomingTotal)}` : "";
+  $<HTMLUListElement>("#upcoming-bills").replaceChildren(
+    ...(upcoming.length
+      ? upcoming.map((b) =>
+          el("li", { className: "row" },
+            el("div", { className: "row-main" },
+              el("strong", {}, b.name),
+              el("span", { className: "muted" }, `Due ${formatDate(b.due)}`),
+            ),
+            el("span", { className: `amount ${b.type === "income" ? "positive" : "negative"}` },
+              formatMoney(b.type === "income" ? b.amount : -b.amount),
+            ),
+          ),
+        )
+      : [el("li", { className: "empty" }, "Nothing else due this month.")]),
+  );
 
   const total = [...balances.values()].reduce((sum, b) => sum + b, 0);
   const income = monthTx.filter((t) => t.type === "income").reduce((sum, t) => sum + t.amount, 0);

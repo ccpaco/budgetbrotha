@@ -28,4 +28,8 @@ Reload the browser after saving a file. The service worker is network-first, so 
 | `sw.js` | Service worker. Add new files to `APP_SHELL` and bump `CACHE`. |
 | `scripts/` | Node helpers for dev, vendoring and icon generation. |
 
+## Monthly bills
+
+A bill is a rule (`bills` table) that posts an ordinary transaction each month. Create one on the Bills tab, or tick "Repeats monthly" when adding a transaction. Whenever the app opens, `postDueBills()` in `src/db.ts` records every month that has come due, catching up missed months. Posted transactions have ids like `<billId>:YYYY-MM`, so a month is never recorded twice. Editing a posted transaction changes only that month; editing the bill changes future months.
+
 Money is stored as integer cents. Only indexed fields are listed in the Dexie schema, so non-indexed fields can be encrypted later without schema changes.

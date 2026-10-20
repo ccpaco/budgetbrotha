@@ -23,7 +23,9 @@ form.addEventListener("submit", async (event) => {
   if (duplicate) return setMessage(`There's already an ${kind} category called "${name}".`);
 
   if (editingId) {
-    const used = await db.transactions.where("categoryId").equals(editingId).count();
+    const used =
+      (await db.transactions.where("categoryId").equals(editingId).count()) +
+      (await db.bills.where("categoryId").equals(editingId).count());
     const current = await db.categories.get(editingId);
     if (used > 0 && current && current.kind !== kind) {
       return setMessage("This category is used by transactions, so it can't switch between expense and income.");
@@ -58,6 +60,8 @@ for (const list of [expenseList, incomeList]) {
     if (button.dataset.action === "delete") {
       const used = await db.transactions.where("categoryId").equals(id).count();
       if (used > 0) return setMessage(`This category is used by ${used} transaction(s). Recategorize them first.`);
+      const bills = await db.bills.where("categoryId").equals(id).count();
+      if (bills > 0) return setMessage(`This category is used by ${bills} monthly bill(s). Change them on the Bills tab first.`);
       if (!confirm("Delete this category?")) return;
       await db.categories.delete(id);
       if (editingId === id) resetForm();

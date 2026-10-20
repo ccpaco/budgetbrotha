@@ -1,5 +1,7 @@
-import { db, newId, signedAmount, type TxType } from "./db.js";
-import { $, el, field, initPage, formatMoney, formatDate, parseMoney, centsToInput, today, setMessage } from "./ui.js";
+import { db, newId, signedAmount, postDueBills, type TxType } from "./db.js";
+import { today, monthOf, addMonths } from "./dates.js";
+import { fillAccountOptions, fillCategoryOptions } from "./pickers.js";
+import { $, el, field, initPage, formatMoney, formatDate, parseMoney, centsToInput, setMessage } from "./ui.js";
 
 initPage();
 
@@ -8,11 +10,17 @@ const list = $<HTMLUListElement>("#transaction-list");
 const accountSelect = field<HTMLSelectElement>(form, "accountId");
 const categorySelect = field<HTMLSelectElement>(form, "categoryId");
 const typeSelect = field<HTMLSelectElement>(form, "type");
+const repeatRow = $("#repeat-row");
+const billNote = $("#bill-note");
 const submitButton = $<HTMLButtonElement>("#submit-button");
 const cancelButton = $<HTMLButtonElement>("#cancel-button");
 let editingId: string | null = null;
 
-typeSelect.addEventListener("change", () => fillCategories(typeSelect.value as TxType));
+typeSelect.addEventListener("change", () => {
+  fillCategoryOptions(categorySelect, typeSelect.value as TxType);
+  // Monthly bills are expenses only; recurring income isn't supported yet.
+  repeatRow.hidden = editingId !== null || typeSelect.value !== "expense";
+});
 
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -23,18 +31,35 @@ form.addEventListener("submit", async (event) => {
   const accountId = String(data.get("accountId") ?? "");
   const categoryId = String(data.get("categoryId") ?? "") || undefined;
   const description = String(data.get("description") ?? "").trim();
+  const repeats = !editingId && type === "expense" && data.get("repeats") === "on";
 
   if (!date) return setMessage("Pick a date.");
   if (amount === null || amount <= 0) return setMessage("Amount must be a positive number like 42.50.");
   if (!accountId) return setMessage("Pick an account.");
+  if (repeats && !description) return setMessage("Monthly bills need a description, e.g. Mortgage.");
 
   const record = { date, type, amount, accountId, categoryId, description };
   if (editingId) {
     await db.transactions.update(editingId, record);
+  } else if (repeats) {
+    // Save the rule and let the posting engine record this month (and any earlier months) if due.
+    await db.bills.add({
+      id: newId(),
+      name: description,
+      type,
+      amount,
+      accountId,
+      categoryId,
+      dayOfMonth: Number(date.slice(8, 10)),
+      lastPostedMonth: addMonths(monthOf(date), -1),
+      active: true,
+    });
+    await postDueBills();
   } else {
     await db.transactions.add({ id: newId(), ...record });
   }
   resetForm();
+  if (repeats && date > today()) setMessage(`Monthly bill saved. It will first post on ${formatDate(date)}.`, "info");
   await render();
 });
 
@@ -51,11 +76,13 @@ list.addEventListener("click", async (event) => {
     editingId = id;
     field(form, "date").value = t.date;
     typeSelect.value = t.type;
-    await fillCategories(t.type);
+    await fillCategoryOptions(categorySelect, t.type);
     field(form, "amount").value = centsToInput(t.amount);
     accountSelect.value = t.accountId;
     categorySelect.value = t.categoryId ?? "";
     field(form, "description").value = t.description;
+    repeatRow.hidden = true;
+    billNote.hidden = !(t.billId && (await db.bills.get(t.billId)));
     submitButton.textContent = "Save changes";
     cancelButton.hidden = false;
     form.scrollIntoView({ behavior: "smooth" });
@@ -73,35 +100,30 @@ function resetForm(): void {
   editingId = null;
   form.reset();
   field(form, "date").value = today();
-  fillCategories(typeSelect.value as TxType);
+  fillCategoryOptions(categorySelect, typeSelect.value as TxType);
+  repeatRow.hidden = false;
+  billNote.hidden = true;
   submitButton.textContent = "Add transaction";
   cancelButton.hidden = true;
   setMessage("");
 }
 
 async function fillAccounts(): Promise<void> {
-  const accounts = await db.accounts.orderBy("name").toArray();
-  accountSelect.replaceChildren(...accounts.map((a) => el("option", { value: a.id }, a.name)));
-  $("#no-accounts").hidden = accounts.length > 0;
-  form.hidden = accounts.length === 0;
-}
-
-async function fillCategories(kind: TxType): Promise<void> {
-  const categories = await db.categories.where("kind").equals(kind).sortBy("name");
-  categorySelect.replaceChildren(
-    el("option", { value: "" }, "Uncategorized"),
-    ...categories.map((c) => el("option", { value: c.id }, c.name)),
-  );
+  const count = await fillAccountOptions(accountSelect);
+  $("#no-accounts").hidden = count > 0;
+  form.hidden = count === 0;
 }
 
 async function render(): Promise<void> {
-  const [transactions, accounts, categories] = await Promise.all([
+  const [transactions, accounts, categories, bills] = await Promise.all([
     db.transactions.orderBy("date").reverse().toArray(),
     db.accounts.toArray(),
     db.categories.toArray(),
+    db.bills.toArray(),
   ]);
   const accountNames = new Map(accounts.map((a) => [a.id, a.name]));
   const categoryNames = new Map(categories.map((c) => [c.id, c.name]));
+  const billIds = new Set(bills.map((b) => b.id));
 
   if (transactions.length === 0) {
     list.replaceChildren(el("li", { className: "empty" }, "No transactions yet."));
@@ -119,6 +141,7 @@ async function render(): Promise<void> {
           el("strong", {}, t.description || category || (t.type === "income" ? "Income" : "Expense")),
           el("span", { className: "muted" },
             [formatDate(t.date), category ?? "Uncategorized", accountNames.get(t.accountId) ?? "Unknown account"].join(" · "),
+            t.billId && billIds.has(t.billId) && el("span", { className: "tag" }, "↻ Monthly"),
           ),
         ),
         el("span", { className: `amount ${amount < 0 ? "negative" : "positive"}` }, formatMoney(amount)),

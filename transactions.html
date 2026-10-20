@@ -14,9 +14,10 @@
 <body>
   <header class="app-header"><h1>BudgetBrotha</h1></header>
   <nav class="tabs">
-    <a href="index.html">Overview</a>
+    <a href="index.html">Home</a>
     <a href="accounts.html">Accounts</a>
     <a href="transactions.html">Transactions</a>
+    <a href="bills.html">Bills</a>
     <a href="categories.html">Categories</a>
   </nav>
 
@@ -50,6 +51,14 @@
         <label>Description
           <input name="description" autocomplete="off" placeholder="e.g. Costco">
         </label>
+        <label id="repeat-row" class="checkbox">
+          <input name="repeats" type="checkbox">
+          Repeats monthly
+          <small class="muted">Posts automatically on this day each month. Manage it on the Bills tab.</small>
+        </label>
+        <p id="bill-note" class="muted" hidden>
+          ↻ Part of a monthly bill. Changes here apply to this month only. <a href="bills.html">Manage on Bills</a>.
+        </p>
         <p id="form-message" class="form-message" role="alert"></p>
         <div class="form-actions">
           <button id="submit-button" type="submit">Add transaction</button>

@@ -50,10 +50,6 @@ export function centsToInput(cents: number): string {
   return (cents / 100).toFixed(2);
 }
 
-export function today(): string {
-  return new Date().toLocaleDateString("en-CA"); // en-CA formats as YYYY-MM-DD
-}
-
 export function formatDate(isoDate: string): string {
   const [y, m, d] = isoDate.split("-").map(Number);
   return new Date(y, m - 1, d).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });

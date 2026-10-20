@@ -57,6 +57,8 @@ list.addEventListener("click", async (event) => {
   if (button.dataset.action === "delete") {
     const used = await db.transactions.where("accountId").equals(id).count();
     if (used > 0) return setMessage(`This account has ${used} transaction(s). Delete or move them first.`);
+    const bills = await db.bills.where("accountId").equals(id).count();
+    if (bills > 0) return setMessage(`This account has ${bills} monthly bill(s). Delete or move them on the Bills tab first.`);
     if (!confirm("Delete this account?")) return;
     await db.accounts.delete(id);
     if (editingId === id) resetForm();

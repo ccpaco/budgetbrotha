@@ -1,4 +1,5 @@
 import Dexie, { type EntityTable } from "dexie";
+import { today, addMonths, dueDate } from "./dates.js";
 
 export type AccountType = "checking" | "savings" | "credit" | "cash";
 export type TxType = "expense" | "income";
@@ -26,12 +27,27 @@ export interface Transaction {
   accountId: string;
   categoryId?: string;
   description: string;
+  billId?: string; // set when the transaction was posted by a monthly bill
+}
+
+// A monthly bill is a rule; each month it posts an ordinary Transaction.
+export interface Bill {
+  id: string;
+  name: string;
+  type: TxType;
+  amount: number;
+  accountId: string;
+  categoryId?: string;
+  dayOfMonth: number; // 1–31, clamped to the month's last day
+  lastPostedMonth: string; // YYYY-MM, newest month already posted
+  active: boolean;
 }
 
 export const db = new Dexie("BudgetBrotha") as Dexie & {
   accounts: EntityTable<Account, "id">;
   categories: EntityTable<Category, "id">;
   transactions: EntityTable<Transaction, "id">;
+  bills: EntityTable<Bill, "id">;
 };
 
 // Only indexed fields are listed here. Keep this list small: when encryption is added,
@@ -40,6 +56,11 @@ db.version(1).stores({
   accounts: "id, name",
   categories: "id, name, kind",
   transactions: "id, date, accountId, categoryId",
+});
+
+db.version(2).stores({
+  transactions: "id, date, accountId, categoryId, billId",
+  bills: "id, accountId, categoryId",
 });
 
 db.on("populate", (tx) => {
@@ -61,6 +82,42 @@ export const newId = () => crypto.randomUUID();
 export function signedAmount(t: Transaction): number {
   return t.type === "income" ? t.amount : -t.amount;
 }
+
+// Records every month a bill has come due since it last posted, catching up missed months.
+// Runs in one read-write transaction so two open tabs can't both post the same month, and
+// skips any month whose transaction already exists (ids are `${billId}:${YYYY-MM}`).
+export async function postDueBills(): Promise<void> {
+  const now = today();
+  await db.transaction("rw", db.bills, db.transactions, async () => {
+    for (const bill of await db.bills.toArray()) {
+      if (!bill.active) continue;
+
+      const due: Transaction[] = [];
+      let month = addMonths(bill.lastPostedMonth, 1);
+      while (dueDate(month, bill.dayOfMonth) <= now) {
+        due.push({
+          id: `${bill.id}:${month}`,
+          date: dueDate(month, bill.dayOfMonth),
+          type: bill.type,
+          amount: bill.amount,
+          accountId: bill.accountId,
+          categoryId: bill.categoryId,
+          description: bill.name,
+          billId: bill.id,
+        });
+        month = addMonths(month, 1);
+      }
+      if (due.length === 0) continue;
+
+      const existing = await db.transactions.bulkGet(due.map((t) => t.id));
+      await db.transactions.bulkAdd(due.filter((_, i) => !existing[i]));
+      await db.bills.update(bill.id, { lastPostedMonth: addMonths(month, -1) });
+    }
+  });
+}
+
+// Post due bills before any page runs its first query.
+db.on("ready", postDueBills);
 
 export async function accountBalances(): Promise<Map<string, number>> {
   const [accounts, transactions] = await Promise.all([db.accounts.toArray(), db.transactions.toArray()]);
