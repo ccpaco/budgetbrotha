@@ -113,6 +113,33 @@ main {
   font-size: 1.05rem;
 }
 
+/* Collapsible cards: the heading is the toggle. */
+.card[data-collapsible] > h2 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.card[data-collapsible] > h2::after {
+  content: "▾";
+  margin-left: auto;
+  color: var(--muted);
+}
+
+.card.collapsed > h2 {
+  margin-bottom: 0;
+}
+
+.card.collapsed > h2::after {
+  content: "▸";
+}
+
+.card.collapsed > :not(h2) {
+  display: none;
+}
+
 .muted {
   color: var(--muted);
   font-size: 0.875rem;

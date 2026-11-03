@@ -72,9 +72,53 @@ function redirectToStartPage(page: string): void {
   }
 }
 
+// Cards marked data-collapsible fold up to just their heading. The state is remembered per page.
+function makeCollapsible(card: HTMLElement, page: string): void {
+  const heading = card.querySelector<HTMLElement>(":scope > h2");
+  if (!heading) return;
+  const key = `bb-collapsed:${page}:${heading.firstChild?.textContent?.trim()}`;
+
+  const set = (collapsed: boolean) => {
+    card.classList.toggle("collapsed", collapsed);
+    heading.setAttribute("aria-expanded", String(!collapsed));
+  };
+  const save = (collapsed: boolean) => {
+    try {
+      if (collapsed) localStorage.setItem(key, "1");
+      else localStorage.removeItem(key);
+    } catch {
+      // Storage can be unavailable; the card still folds, it just isn't remembered.
+    }
+  };
+
+  let saved = false;
+  try {
+    saved = localStorage.getItem(key) === "1";
+  } catch {
+    // Treat unreadable storage as "expanded".
+  }
+  heading.tabIndex = 0;
+  heading.setAttribute("role", "button");
+  set(saved);
+
+  const toggle = () => {
+    const collapsed = !card.classList.contains("collapsed");
+    set(collapsed);
+    save(collapsed);
+  };
+  heading.addEventListener("click", toggle);
+  heading.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      toggle();
+    }
+  });
+}
+
 export function initPage(): void {
   const page = location.pathname.split("/").pop() || "index.html";
   redirectToStartPage(page);
+  for (const card of document.querySelectorAll<HTMLElement>(".card[data-collapsible]")) makeCollapsible(card, page);
   for (const link of document.querySelectorAll<HTMLAnchorElement>("nav.tabs a")) {
     if (link.getAttribute("href") === page) link.setAttribute("aria-current", "page");
   }
