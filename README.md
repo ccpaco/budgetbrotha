@@ -28,6 +28,14 @@ Reload the browser after saving a file. The service worker is network-first, so 
 | `sw.js` | Service worker. Add new files to `APP_SHELL` and bump `CACHE`. |
 | `scripts/` | Node helpers for dev, vendoring and icon generation. |
 
+## Using the app
+
+- **Start page and navigation.** The app opens on Transactions. The tab bar sits at the bottom of the window, and on a phone you can swipe left or right to move between tabs (`src/swipe.ts`).
+- **Hide accounts.** The header button masks account balances on Home and Accounts. Transactions and monthly totals stay visible. The choice is remembered per device.
+- **Account balances.** The Accounts page shows the amount you enter. Home shows that amount plus only the transactions dated after it was last edited (`balanceAsOf` in `src/db.ts`), so correcting an amount to match your bank doesn't get skewed by older transactions.
+- **Credit cards and transfers.** A new credit card starts at 0 and goes negative as you charge it. Record a Transfer from an account to the card to pay it down. Transfers aren't counted as income or spending.
+- **Collapsible cards.** Tap a card heading to fold it up; the state is remembered per page.
+
 ## Monthly bills
 
 A bill is a rule (`bills` table) that posts an ordinary transaction each month. Create one on the Bills tab, or tick "Repeats monthly" when adding a transaction. Whenever the app opens, `postDueBills()` in `src/db.ts` records every month that has come due, catching up missed months. Posted transactions have ids like `<billId>:YYYY-MM`, so a month is never recorded twice. Editing a posted transaction changes only that month; editing the bill changes future months.

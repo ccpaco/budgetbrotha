@@ -1,3 +1,5 @@
+import { enableSwipeNavigation } from "./swipe.js";
+
 // Small DOM and formatting helpers shared by every page.
 
 export function $<T extends Element = HTMLElement>(selector: string): T {
@@ -168,6 +170,7 @@ export function initPage(): void {
   const page = location.pathname.split("/").pop() || "index.html";
   redirectToStartPage(page);
   addPrivacyToggle();
+  enableSwipeNavigation();
   for (const card of document.querySelectorAll<HTMLElement>(".card[data-collapsible]")) makeCollapsible(card, page);
   for (const link of document.querySelectorAll<HTMLAnchorElement>("nav.tabs a")) {
     if (link.getAttribute("href") === page) link.setAttribute("aria-current", "page");
