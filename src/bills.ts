@@ -1,7 +1,7 @@
 import { db, newId, postDueBills, type Bill, type TxType } from "./db.js";
 import { today, monthOf, addMonths, dueDate, ordinal } from "./dates.js";
 import { fillAccountOptions, fillCategoryOptions } from "./pickers.js";
-import { $, el, field, initPage, formatMoney, formatDate, parseMoney, centsToInput, setMessage } from "./ui.js";
+import { $, el, field, initPage, formatMoney, formatDate, parseMoney, centsToInput, setMessage, showUndoToast } from "./ui.js";
 
 initPage();
 
@@ -88,9 +88,12 @@ list.addEventListener("click", async (event) => {
     }
 
     case "delete":
-      if (!confirm(`Delete "${bill.name}"? Transactions it already posted are kept.`)) return;
       await db.bills.delete(id);
       if (editingId === id) resetForm();
+      showUndoToast(`Deleted "${bill.name}". Transactions it already posted are kept.`, async () => {
+        await db.bills.put(bill);
+        await render();
+      });
       break;
   }
   await render();

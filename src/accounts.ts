@@ -1,6 +1,6 @@
 import { db, newId, type AccountType } from "./db.js";
 import { today } from "./dates.js";
-import { $, el, field, initPage, formatBalance, onPrivacyChange, parseMoney, centsToInput, setMessage } from "./ui.js";
+import { $, el, field, initPage, formatBalance, onPrivacyChange, parseMoney, centsToInput, setMessage, showUndoToast } from "./ui.js";
 
 initPage();
 
@@ -71,10 +71,15 @@ list.addEventListener("click", async (event) => {
     if (used > 0) return setMessage(`This account has ${used} transaction(s). Delete or move them first.`);
     const bills = await db.bills.where("accountId").equals(id).count();
     if (bills > 0) return setMessage(`This account has ${bills} monthly bill(s). Delete or move them on the Bills tab first.`);
-    if (!confirm("Delete this account?")) return;
+    const account = await db.accounts.get(id);
+    if (!account) return;
     await db.accounts.delete(id);
     if (editingId === id) resetForm();
     await render();
+    showUndoToast(`Deleted "${account.name}"`, async () => {
+      await db.accounts.put(account);
+      await render();
+    });
   }
 });
 

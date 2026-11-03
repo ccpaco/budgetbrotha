@@ -1,5 +1,5 @@
 import { db, newId, type TxType } from "./db.js";
-import { $, el, field, initPage, setMessage } from "./ui.js";
+import { $, el, field, initPage, setMessage, showUndoToast } from "./ui.js";
 
 initPage();
 
@@ -62,10 +62,15 @@ for (const list of [expenseList, incomeList]) {
       if (used > 0) return setMessage(`This category is used by ${used} transaction(s). Recategorize them first.`);
       const bills = await db.bills.where("categoryId").equals(id).count();
       if (bills > 0) return setMessage(`This category is used by ${bills} monthly bill(s). Change them on the Bills tab first.`);
-      if (!confirm("Delete this category?")) return;
+      const category = await db.categories.get(id);
+      if (!category) return;
       await db.categories.delete(id);
       if (editingId === id) resetForm();
       await render();
+      showUndoToast(`Deleted "${category.name}"`, async () => {
+        await db.categories.put(category);
+        await render();
+      });
     }
   });
 }

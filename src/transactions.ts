@@ -1,7 +1,7 @@
 import { db, newId, signedAmount, postDueBills, type TxType, type TransactionType } from "./db.js";
 import { today, monthOf, addMonths } from "./dates.js";
 import { fillAccountOptions, fillCategoryOptions } from "./pickers.js";
-import { $, el, field, initPage, formatMoney, formatDate, parseMoney, centsToInput, setMessage } from "./ui.js";
+import { $, el, field, initPage, formatMoney, formatDate, parseMoney, centsToInput, setMessage, showUndoToast } from "./ui.js";
 
 initPage();
 
@@ -106,10 +106,15 @@ list.addEventListener("click", async (event) => {
   }
 
   if (button.dataset.action === "delete") {
-    if (!confirm("Delete this transaction?")) return;
+    const t = await db.transactions.get(id);
+    if (!t) return;
     await db.transactions.delete(id);
     if (editingId === id) resetForm();
     await render();
+    showUndoToast("Transaction deleted", async () => {
+      await db.transactions.put(t);
+      await render();
+    });
   }
 });
 

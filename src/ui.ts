@@ -112,6 +112,39 @@ export function setMessage(text: string, kind: "error" | "info" = "error"): void
   box.className = `form-message ${text ? kind : ""}`;
 }
 
+// Deletes happen straight away and a toast offers Undo, instead of a blocking confirm() dialog.
+const TOAST_MS = 6000;
+let toastTimer: number | undefined;
+
+export function showUndoToast(message: string, undo: () => Promise<void>): void {
+  let toast = document.querySelector<HTMLElement>(".toast");
+  if (!toast) {
+    toast = el("div", { className: "toast", hidden: true });
+    toast.setAttribute("role", "status");
+    toast.setAttribute("aria-live", "polite");
+    document.body.append(toast);
+  }
+  const hide = () => {
+    toast.hidden = true;
+    toast.replaceChildren();
+  };
+  const undoButton = el("button", { type: "button", className: "link", textContent: "Undo" });
+  undoButton.addEventListener("click", async () => {
+    window.clearTimeout(toastTimer);
+    hide();
+    await undo();
+  });
+  toast.replaceChildren(el("span", { textContent: message }), undoButton);
+  toast.hidden = false;
+  window.clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(hide, TOAST_MS);
+}
+
+// Asks the browser not to evict the local database under storage pressure (it may decline silently).
+function requestPersistentStorage(): void {
+  navigator.storage?.persist?.().catch(() => {});
+}
+
 // Transactions is the start page: the first page opened in a session redirects there if it is Home.
 function redirectToStartPage(page: string): void {
   try {
@@ -171,6 +204,7 @@ export function initPage(): void {
   redirectToStartPage(page);
   addPrivacyToggle();
   enableSwipeNavigation();
+  requestPersistentStorage();
   for (const card of document.querySelectorAll<HTMLElement>(".card[data-collapsible]")) makeCollapsible(card, page);
   for (const link of document.querySelectorAll<HTMLAnchorElement>("nav.tabs a")) {
     if (link.getAttribute("href") === page) link.setAttribute("aria-current", "page");

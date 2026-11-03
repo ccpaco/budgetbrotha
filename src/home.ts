@@ -88,3 +88,19 @@ async function render(): Promise<void> {
 
 onPrivacyChange(render);
 render();
+
+// Browsers can evict site data, so offer a JSON copy of everything the user has entered.
+$("#export-data").addEventListener("click", async () => {
+  const backup = {
+    app: "BudgetBrotha",
+    exportedAt: new Date().toISOString(),
+    accounts: await db.accounts.toArray(),
+    categories: await db.categories.toArray(),
+    transactions: await db.transactions.toArray(),
+    bills: await db.bills.toArray(),
+  };
+  const url = URL.createObjectURL(new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" }));
+  const link = el("a", { href: url, download: `budgetbrotha-backup-${new Date().toLocaleDateString("en-CA")}.json` });
+  link.click();
+  URL.revokeObjectURL(url);
+});
