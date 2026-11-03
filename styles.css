@@ -9,6 +9,7 @@
   --positive: #18794e;
   --negative: #c4320a;
   --radius: 12px;
+  --nav-height: 52px;
   color-scheme: light;
 }
 
@@ -36,7 +37,8 @@ body {
   background: var(--bg);
   color: var(--text);
   font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  padding-bottom: env(safe-area-inset-bottom, 0px);
+  /* Room for the fixed bottom nav. */
+  padding-bottom: calc(var(--nav-height) + env(safe-area-inset-bottom, 0px));
 }
 
 a {
@@ -56,30 +58,37 @@ a {
   font-size: 1.15rem;
 }
 
+/* Pinned to the bottom of the window so it is within thumb reach on a phone. */
 .tabs {
-  position: sticky;
-  top: 0;
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
   z-index: 1;
   display: flex;
   overflow-x: auto;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
   background: var(--surface);
-  border-bottom: 1px solid var(--border);
+  border-top: 1px solid var(--border);
 }
 
 .tabs a {
   flex: 1 0 auto;
-  padding: 12px 10px;
+  display: grid;
+  place-items: center;
+  min-height: var(--nav-height);
+  padding: 0 10px;
   text-align: center;
   text-decoration: none;
   color: var(--muted);
   font-weight: 600;
   font-size: 0.85rem;
-  border-bottom: 3px solid transparent;
+  border-top: 3px solid transparent;
 }
 
 .tabs a[aria-current="page"] {
   color: var(--brand);
-  border-bottom-color: var(--brand);
+  border-top-color: var(--brand);
 }
 
 /* Layout */
