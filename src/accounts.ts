@@ -1,4 +1,5 @@
-import { db, newId, accountBalances, type AccountType } from "./db.js";
+import { db, newId, type AccountType } from "./db.js";
+import { today } from "./dates.js";
 import { $, el, field, initPage, formatBalance, onPrivacyChange, parseMoney, centsToInput, setMessage } from "./ui.js";
 
 initPage();
@@ -27,7 +28,10 @@ form.addEventListener("submit", async (event) => {
   if (openingBalance === null) return setMessage("Starting balance must be a number like 1250.00.");
 
   if (editingId) {
-    await db.accounts.update(editingId, { name, type, openingBalance });
+    // Changing the amount re-bases Home's balance on it from today; transactions up to now are already included.
+    const current = await db.accounts.get(editingId);
+    const rebased = current && current.openingBalance !== openingBalance ? { balanceAsOf: today() } : {};
+    await db.accounts.update(editingId, { name, type, openingBalance, ...rebased });
   } else {
     await db.accounts.add({ id: newId(), name, type, openingBalance, createdAt: new Date().toISOString() });
   }
@@ -75,7 +79,7 @@ function resetForm(): void {
 }
 
 async function render(): Promise<void> {
-  const [accounts, balances] = await Promise.all([db.accounts.orderBy("name").toArray(), accountBalances()]);
+  const accounts = await db.accounts.orderBy("name").toArray();
 
   if (accounts.length === 0) {
     list.replaceChildren(el("li", { className: "empty" }, "No accounts yet. Add your first one above."));
@@ -84,7 +88,7 @@ async function render(): Promise<void> {
 
   list.replaceChildren(
     ...accounts.map((account) => {
-      const balance = balances.get(account.id) ?? 0;
+      const balance = account.openingBalance;
       return el(
         "li",
         { className: "row" },

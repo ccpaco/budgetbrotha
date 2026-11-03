@@ -9,7 +9,9 @@ export interface Account {
   id: string;
   name: string;
   type: AccountType;
-  openingBalance: number;
+  openingBalance: number; // the amount edited on the Accounts page
+  // Transactions dated on or before this day are already part of `openingBalance` (set when it is edited).
+  balanceAsOf?: string;
   createdAt: string;
 }
 
@@ -119,10 +121,14 @@ export async function postDueBills(): Promise<void> {
 // Post due bills before any page runs its first query.
 db.on("ready", postDueBills);
 
+// Balance as shown on Home: the account's amount plus the transactions recorded after it was set.
+// Editing the amount on the Accounts page re-bases it instead of being offset by old transactions.
 export async function accountBalances(): Promise<Map<string, number>> {
   const [accounts, transactions] = await Promise.all([db.accounts.toArray(), db.transactions.toArray()]);
   const balances = new Map(accounts.map((a) => [a.id, a.openingBalance]));
+  const asOf = new Map(accounts.map((a) => [a.id, a.balanceAsOf ?? ""]));
   for (const t of transactions) {
+    if (t.date <= (asOf.get(t.accountId) ?? "")) continue;
     balances.set(t.accountId, (balances.get(t.accountId) ?? 0) + signedAmount(t));
   }
   return balances;
