@@ -92,11 +92,11 @@ async function render(): Promise<void> {
         el(
           "li",
           { className: "row" },
-          el("div", { className: "row-main" }, el("strong", {}, category.name)),
           el("div", { className: "row-actions" },
-            el("button", { type: "button", className: "link", dataset: { action: "edit", id: category.id } }, "Edit"),
-            el("button", { type: "button", className: "link danger", dataset: { action: "delete", id: category.id } }, "Delete"),
+            el("button", { type: "button", className: "link", title: "Edit", ariaLabel: "Edit", dataset: { action: "edit", id: category.id } }, "✎"),
+            el("button", { type: "button", className: "link danger", title: "Delete", ariaLabel: "Delete", dataset: { action: "delete", id: category.id } }, "✕"),
           ),
+          el("div", { className: "row-main" }, el("strong", {}, category.name)),
         ),
       ),
     );

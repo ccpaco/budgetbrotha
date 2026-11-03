@@ -137,6 +137,10 @@ async function render(): Promise<void> {
       return el(
         "li",
         { className: "row" },
+        el("div", { className: "row-actions" },
+          el("button", { type: "button", className: "link", title: "Edit", ariaLabel: "Edit", dataset: { action: "edit", id: t.id } }, "✎"),
+          el("button", { type: "button", className: "link danger", title: "Delete", ariaLabel: "Delete", dataset: { action: "delete", id: t.id } }, "✕"),
+        ),
         el("div", { className: "row-main" },
           el("strong", {}, t.description || category || (t.type === "income" ? "Income" : "Expense")),
           el("span", { className: "muted" },
@@ -145,10 +149,6 @@ async function render(): Promise<void> {
           ),
         ),
         el("span", { className: `amount ${amount < 0 ? "negative" : "positive"}` }, formatMoney(amount)),
-        el("div", { className: "row-actions" },
-          el("button", { type: "button", className: "link", dataset: { action: "edit", id: t.id } }, "Edit"),
-          el("button", { type: "button", className: "link danger", dataset: { action: "delete", id: t.id } }, "Delete"),
-        ),
       );
     }),
   );

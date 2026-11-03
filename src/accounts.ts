@@ -88,15 +88,15 @@ async function render(): Promise<void> {
       return el(
         "li",
         { className: "row" },
+        el("div", { className: "row-actions" },
+          el("button", { type: "button", className: "link", title: "Edit", ariaLabel: "Edit", dataset: { action: "edit", id: account.id } }, "✎"),
+          el("button", { type: "button", className: "link danger", title: "Delete", ariaLabel: "Delete", dataset: { action: "delete", id: account.id } }, "✕"),
+        ),
         el("div", { className: "row-main" },
           el("strong", {}, account.name),
           el("span", { className: "muted" }, TYPE_LABELS[account.type]),
         ),
         el("span", { className: `amount ${balance < 0 ? "negative" : ""}` }, formatMoney(balance)),
-        el("div", { className: "row-actions" },
-          el("button", { type: "button", className: "link", dataset: { action: "edit", id: account.id } }, "Edit"),
-          el("button", { type: "button", className: "link danger", dataset: { action: "delete", id: account.id } }, "Delete"),
-        ),
       );
     }),
   );

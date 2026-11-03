@@ -284,8 +284,8 @@ button.link.danger {
   display: grid;
   grid-template-columns: 1fr auto;
   align-items: center;
-  gap: 4px 12px;
-  padding: 10px 0;
+  gap: 4px 8px;
+  padding: 4px 0;
   border-bottom: 1px solid var(--border);
 }
 
@@ -304,11 +304,19 @@ button.link.danger {
   white-space: nowrap;
 }
 
+/* Rows with actions put them on the left, so each row stays a single compact line. */
+.row:has(> .row-actions) {
+  grid-template-columns: auto 1fr auto;
+}
+
 .row-actions {
-  grid-column: 1 / -1;
   display: flex;
-  gap: 4px;
-  margin-left: -6px;
+}
+
+.row-actions button.link {
+  min-width: 32px;
+  padding: 0 4px;
+  font-size: 1rem;
 }
 
 .amount {
