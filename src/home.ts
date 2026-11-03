@@ -1,6 +1,6 @@
 import { db, accountBalances } from "./db.js";
 import { addMonths, dueDate } from "./dates.js";
-import { $, el, initPage, formatMoney, formatDate } from "./ui.js";
+import { $, el, initPage, formatMoney, formatBalance, formatDate, onPrivacyChange } from "./ui.js";
 
 initPage();
 
@@ -45,7 +45,7 @@ async function render(): Promise<void> {
   const income = monthTx.filter((t) => t.type === "income").reduce((sum, t) => sum + t.amount, 0);
   const spent = monthTx.filter((t) => t.type === "expense").reduce((sum, t) => sum + t.amount, 0);
 
-  $("#total-balance").textContent = formatMoney(total);
+  $("#total-balance").textContent = formatBalance(total);
   $("#month-income").textContent = formatMoney(income);
   $("#month-spent").textContent = formatMoney(spent);
 
@@ -56,7 +56,7 @@ async function render(): Promise<void> {
           const balance = balances.get(a.id) ?? 0;
           return el("li", { className: "row" },
             el("div", { className: "row-main" }, el("strong", {}, a.name)),
-            el("span", { className: `amount ${balance < 0 ? "negative" : ""}` }, formatMoney(balance)),
+            el("span", { className: `amount ${balance < 0 ? "negative" : ""}` }, formatBalance(balance)),
           );
         })
       : [el("li", { className: "empty" }, "No accounts yet.")]),
@@ -86,4 +86,5 @@ async function render(): Promise<void> {
   );
 }
 
+onPrivacyChange(render);
 render();

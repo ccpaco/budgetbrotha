@@ -1,5 +1,5 @@
 import { db, newId, accountBalances, type AccountType } from "./db.js";
-import { $, el, field, initPage, formatMoney, parseMoney, centsToInput, setMessage } from "./ui.js";
+import { $, el, field, initPage, formatBalance, onPrivacyChange, parseMoney, centsToInput, setMessage } from "./ui.js";
 
 initPage();
 
@@ -96,10 +96,11 @@ async function render(): Promise<void> {
           el("strong", {}, account.name),
           el("span", { className: "muted" }, TYPE_LABELS[account.type]),
         ),
-        el("span", { className: `amount ${balance < 0 ? "negative" : ""}` }, formatMoney(balance)),
+        el("span", { className: `amount ${balance < 0 ? "negative" : ""}` }, formatBalance(balance)),
       );
     }),
   );
 }
 
+onPrivacyChange(render);
 render();

@@ -50,6 +50,55 @@ export function centsToInput(cents: number): string {
   return (cents / 100).toFixed(2);
 }
 
+// "Hide accounts" masks account balances everywhere. Transactions and monthly totals stay visible.
+const HIDE_KEY = "bb-hide-accounts";
+
+export function isPrivate(): boolean {
+  try {
+    return localStorage.getItem(HIDE_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function setPrivate(hidden: boolean): void {
+  try {
+    if (hidden) localStorage.setItem(HIDE_KEY, "1");
+    else localStorage.removeItem(HIDE_KEY);
+  } catch {
+    // Not remembered without storage, but the toggle still applies to this page view.
+    privateFallback = hidden;
+  }
+  window.dispatchEvent(new Event("privacychange"));
+}
+
+let privateFallback = false;
+
+// Like formatMoney, but shows a mask while accounts are hidden.
+export function formatBalance(cents: number): string {
+  return isPrivate() || privateFallback ? "••••" : formatMoney(cents);
+}
+
+// Pages call this to redraw whenever the Hide accounts toggle flips.
+export function onPrivacyChange(render: () => void): void {
+  window.addEventListener("privacychange", render);
+}
+
+function addPrivacyToggle(): void {
+  const header = document.querySelector<HTMLElement>(".app-header");
+  if (!header) return;
+  const button = el("button", { type: "button", className: "privacy-toggle" });
+  const sync = () => {
+    const hidden = isPrivate() || privateFallback;
+    button.textContent = hidden ? "Show accounts" : "Hide accounts";
+    button.setAttribute("aria-pressed", String(hidden));
+  };
+  button.addEventListener("click", () => setPrivate(!(isPrivate() || privateFallback)));
+  window.addEventListener("privacychange", sync);
+  sync();
+  header.append(button);
+}
+
 export function formatDate(isoDate: string): string {
   const [y, m, d] = isoDate.split("-").map(Number);
   return new Date(y, m - 1, d).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
@@ -118,6 +167,7 @@ function makeCollapsible(card: HTMLElement, page: string): void {
 export function initPage(): void {
   const page = location.pathname.split("/").pop() || "index.html";
   redirectToStartPage(page);
+  addPrivacyToggle();
   for (const card of document.querySelectorAll<HTMLElement>(".card[data-collapsible]")) makeCollapsible(card, page);
   for (const link of document.querySelectorAll<HTMLAnchorElement>("nav.tabs a")) {
     if (link.getAttribute("href") === page) link.setAttribute("aria-current", "page");
