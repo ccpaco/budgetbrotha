@@ -1,4 +1,4 @@
-import { db, newId, signedAmount, postDueBills, type TxType } from "./db.js";
+import { db, newId, signedAmount, postDueBills, type TxType, type TransactionType } from "./db.js";
 import { today, monthOf, addMonths } from "./dates.js";
 import { fillAccountOptions, fillCategoryOptions } from "./pickers.js";
 import { $, el, field, initPage, formatMoney, formatDate, parseMoney, centsToInput, setMessage } from "./ui.js";
@@ -9,36 +9,52 @@ const form = $<HTMLFormElement>("#transaction-form");
 const list = $<HTMLUListElement>("#transaction-list");
 const accountSelect = field<HTMLSelectElement>(form, "accountId");
 const categorySelect = field<HTMLSelectElement>(form, "categoryId");
+const toAccountSelect = field<HTMLSelectElement>(form, "toAccountId");
 const typeSelect = field<HTMLSelectElement>(form, "type");
+const toAccountRow = $("#to-account-row");
+const categoryRow = $("#category-row");
+const accountLabel = $("#account-label");
 const repeatRow = $("#repeat-row");
 const billNote = $("#bill-note");
 const submitButton = $<HTMLButtonElement>("#submit-button");
 const cancelButton = $<HTMLButtonElement>("#cancel-button");
 let editingId: string | null = null;
 
-typeSelect.addEventListener("change", () => {
-  fillCategoryOptions(categorySelect, typeSelect.value as TxType);
+// Transfers pick two accounts and have no category; everything else is the other way around.
+function syncTypeFields(): void {
+  const type = typeSelect.value as TransactionType;
+  const transfer = type === "transfer";
+  toAccountRow.hidden = !transfer;
+  categoryRow.hidden = transfer;
+  accountLabel.textContent = transfer ? "From account" : "Account";
+  if (!transfer) fillCategoryOptions(categorySelect, type);
   // Monthly bills are expenses only; recurring income isn't supported yet.
-  repeatRow.hidden = editingId !== null || typeSelect.value !== "expense";
-});
+  repeatRow.hidden = editingId !== null || type !== "expense";
+}
+
+typeSelect.addEventListener("change", syncTypeFields);
 
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
   const data = new FormData(form);
   const date = String(data.get("date") ?? "");
-  const type = data.get("type") as TxType;
+  const type = data.get("type") as TransactionType;
   const amount = parseMoney(String(data.get("amount") ?? ""));
   const accountId = String(data.get("accountId") ?? "");
-  const categoryId = String(data.get("categoryId") ?? "") || undefined;
+  const transfer = type === "transfer";
+  const toAccountId = transfer ? String(data.get("toAccountId") ?? "") : undefined;
+  const categoryId = transfer ? undefined : String(data.get("categoryId") ?? "") || undefined;
   const description = String(data.get("description") ?? "").trim();
   const repeats = !editingId && type === "expense" && data.get("repeats") === "on";
 
   if (!date) return setMessage("Pick a date.");
   if (amount === null || amount <= 0) return setMessage("Amount must be a positive number like 42.50.");
   if (!accountId) return setMessage("Pick an account.");
+  if (transfer && !toAccountId) return setMessage("Pick the account to transfer to.");
+  if (transfer && toAccountId === accountId) return setMessage("Pick two different accounts.");
   if (repeats && !description) return setMessage("Monthly bills need a description, e.g. Mortgage.");
 
-  const record = { date, type, amount, accountId, categoryId, description };
+  const record = { date, type, amount, accountId, toAccountId, categoryId, description };
   if (editingId) {
     await db.transactions.update(editingId, record);
   } else if (repeats) {
@@ -46,7 +62,7 @@ form.addEventListener("submit", async (event) => {
     await db.bills.add({
       id: newId(),
       name: description,
-      type,
+      type: type as TxType,
       amount,
       accountId,
       categoryId,
@@ -76,12 +92,13 @@ list.addEventListener("click", async (event) => {
     editingId = id;
     field(form, "date").value = t.date;
     typeSelect.value = t.type;
-    await fillCategoryOptions(categorySelect, t.type);
+    syncTypeFields();
+    if (t.type !== "transfer") await fillCategoryOptions(categorySelect, t.type);
     field(form, "amount").value = centsToInput(t.amount);
     accountSelect.value = t.accountId;
+    toAccountSelect.value = t.toAccountId ?? "";
     categorySelect.value = t.categoryId ?? "";
     field(form, "description").value = t.description;
-    repeatRow.hidden = true;
     billNote.hidden = !(t.billId && (await db.bills.get(t.billId)));
     submitButton.textContent = "Save changes";
     cancelButton.hidden = false;
@@ -100,8 +117,7 @@ function resetForm(): void {
   editingId = null;
   form.reset();
   field(form, "date").value = today();
-  fillCategoryOptions(categorySelect, typeSelect.value as TxType);
-  repeatRow.hidden = false;
+  syncTypeFields();
   billNote.hidden = true;
   submitButton.textContent = "Add transaction";
   cancelButton.hidden = true;
@@ -110,6 +126,8 @@ function resetForm(): void {
 
 async function fillAccounts(): Promise<void> {
   const count = await fillAccountOptions(accountSelect);
+  await fillAccountOptions(toAccountSelect);
+  if (count > 1) toAccountSelect.selectedIndex = 1;
   $("#no-accounts").hidden = count > 0;
   form.hidden = count === 0;
 }
@@ -132,6 +150,7 @@ async function render(): Promise<void> {
 
   list.replaceChildren(
     ...transactions.map((t) => {
+      const transfer = t.type === "transfer";
       const amount = signedAmount(t);
       const category = t.categoryId ? categoryNames.get(t.categoryId) : undefined;
       return el(
@@ -142,13 +161,18 @@ async function render(): Promise<void> {
           el("button", { type: "button", className: "link danger", title: "Delete", ariaLabel: "Delete", dataset: { action: "delete", id: t.id } }, "✕"),
         ),
         el("div", { className: "row-main" },
-          el("strong", {}, t.description || category || (t.type === "income" ? "Income" : "Expense")),
+          el("strong", {}, t.description || (transfer ? "Transfer" : category) || (t.type === "income" ? "Income" : "Expense")),
           el("span", { className: "muted" },
-            [formatDate(t.date), category ?? "Uncategorized", accountNames.get(t.accountId) ?? "Unknown account"].join(" · "),
+            [
+              formatDate(t.date),
+              ...(transfer
+                ? [`${accountNames.get(t.accountId) ?? "Unknown account"} → ${accountNames.get(t.toAccountId ?? "") ?? "Unknown account"}`]
+                : [category ?? "Uncategorized", accountNames.get(t.accountId) ?? "Unknown account"]),
+            ].join(" · "),
             t.billId && billIds.has(t.billId) && el("span", { className: "tag" }, "↻ Monthly"),
           ),
         ),
-        el("span", { className: `amount ${amount < 0 ? "negative" : "positive"}` }, formatMoney(amount)),
+        el("span", { className: `amount ${transfer ? "" : amount < 0 ? "negative" : "positive"}` }, formatMoney(transfer ? t.amount : amount)),
       );
     }),
   );

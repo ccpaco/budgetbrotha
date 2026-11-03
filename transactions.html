@@ -33,6 +33,7 @@
             <select name="type">
               <option value="expense">Purchase</option>
               <option value="income">Income</option>
+              <option value="transfer">Transfer</option>
             </select>
           </label>
           <label>Amount
@@ -41,11 +42,14 @@
           <label>Date
             <input name="date" type="date" required>
           </label>
-          <label>Account
+          <label><span id="account-label">Account</span>
             <select name="accountId"></select>
           </label>
+          <label id="to-account-row" hidden>To account
+            <select name="toAccountId"></select>
+          </label>
         </div>
-        <label>Category
+        <label id="category-row">Category
           <select name="categoryId"></select>
         </label>
         <label>Description

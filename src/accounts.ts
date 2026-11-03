@@ -41,6 +41,12 @@ form.addEventListener("submit", async (event) => {
 
 cancelButton.addEventListener("click", resetForm);
 
+// A new credit card starts at 0; it goes negative as you charge it and is paid off with a transfer.
+field<HTMLSelectElement>(form, "type").addEventListener("change", (event) => {
+  const balance = field(form, "openingBalance");
+  if ((event.target as HTMLSelectElement).value === "credit" && balance.value.trim() === "") balance.value = "0.00";
+});
+
 list.addEventListener("click", async (event) => {
   const button = (event.target as Element).closest<HTMLButtonElement>("button[data-action]");
   if (!button) return;
@@ -59,7 +65,9 @@ list.addEventListener("click", async (event) => {
   }
 
   if (button.dataset.action === "delete") {
-    const used = await db.transactions.where("accountId").equals(id).count();
+    const used =
+      (await db.transactions.where("accountId").equals(id).count()) +
+      (await db.transactions.filter((t) => t.toAccountId === id).count());
     if (used > 0) return setMessage(`This account has ${used} transaction(s). Delete or move them first.`);
     const bills = await db.bills.where("accountId").equals(id).count();
     if (bills > 0) return setMessage(`This account has ${bills} monthly bill(s). Delete or move them on the Bills tab first.`);

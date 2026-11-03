@@ -3,6 +3,8 @@ import { today, addMonths, dueDate } from "./dates.js";
 
 export type AccountType = "checking" | "savings" | "credit" | "cash";
 export type TxType = "expense" | "income";
+// Transactions can also move money between two accounts. Categories and bills only use TxType.
+export type TransactionType = TxType | "transfer";
 
 // All money values are stored as integer cents to avoid floating-point rounding.
 export interface Account {
@@ -24,9 +26,10 @@ export interface Category {
 export interface Transaction {
   id: string;
   date: string; // YYYY-MM-DD
-  type: TxType;
+  type: TransactionType;
   amount: number; // always positive; `type` decides the sign
-  accountId: string;
+  accountId: string; // the account charged, credited, or (for a transfer) money leaves
+  toAccountId?: string; // transfers only: the account the money goes to
   categoryId?: string;
   description: string;
   billId?: string; // set when the transaction was posted by a monthly bill
@@ -81,6 +84,7 @@ db.on("populate", (tx) => {
 
 export const newId = () => crypto.randomUUID();
 
+// The effect on `accountId`. A transfer also credits `toAccountId` (see accountBalances).
 export function signedAmount(t: Transaction): number {
   return t.type === "income" ? t.amount : -t.amount;
 }
@@ -127,9 +131,13 @@ export async function accountBalances(): Promise<Map<string, number>> {
   const [accounts, transactions] = await Promise.all([db.accounts.toArray(), db.transactions.toArray()]);
   const balances = new Map(accounts.map((a) => [a.id, a.openingBalance]));
   const asOf = new Map(accounts.map((a) => [a.id, a.balanceAsOf ?? ""]));
+  const apply = (accountId: string, date: string, delta: number) => {
+    if (date <= (asOf.get(accountId) ?? "")) return;
+    balances.set(accountId, (balances.get(accountId) ?? 0) + delta);
+  };
   for (const t of transactions) {
-    if (t.date <= (asOf.get(t.accountId) ?? "")) continue;
-    balances.set(t.accountId, (balances.get(t.accountId) ?? 0) + signedAmount(t));
+    apply(t.accountId, t.date, signedAmount(t));
+    if (t.type === "transfer" && t.toAccountId) apply(t.toAccountId, t.date, t.amount);
   }
   return balances;
 }
