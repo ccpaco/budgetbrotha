@@ -1,7 +1,7 @@
 {
   "name": "BudgetBrotha",
   "short_name": "Budget",
-  "start_url": "./index.html",
+  "start_url": "./transactions.html",
   "scope": "./",
   "display": "standalone",
   "background_color": "#f5f6f8",

@@ -61,8 +61,20 @@ export function setMessage(text: string, kind: "error" | "info" = "error"): void
   box.className = `form-message ${text ? kind : ""}`;
 }
 
+// Transactions is the start page: the first page opened in a session redirects there if it is Home.
+function redirectToStartPage(page: string): void {
+  try {
+    const started = sessionStorage.getItem("bb-started");
+    sessionStorage.setItem("bb-started", "1");
+    if (!started && page === "index.html") location.replace("transactions.html");
+  } catch {
+    // sessionStorage can be unavailable; just stay on the page that was opened.
+  }
+}
+
 export function initPage(): void {
   const page = location.pathname.split("/").pop() || "index.html";
+  redirectToStartPage(page);
   for (const link of document.querySelectorAll<HTMLAnchorElement>("nav.tabs a")) {
     if (link.getAttribute("href") === page) link.setAttribute("aria-current", "page");
   }
