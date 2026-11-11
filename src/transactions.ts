@@ -20,6 +20,13 @@ const submitButton = $<HTMLButtonElement>("#submit-button");
 const cancelButton = $<HTMLButtonElement>("#cancel-button");
 let editingId: string | null = null;
 
+// Transfers need two different accounts, so keep "To" off the "From" account (and off a blank).
+function ensureDifferentToAccount(): void {
+  if (toAccountSelect.value !== "" && toAccountSelect.value !== accountSelect.value) return;
+  const other = [...toAccountSelect.options].find((o) => o.value !== accountSelect.value);
+  if (other) toAccountSelect.value = other.value;
+}
+
 // Transfers pick two accounts and have no category; everything else is the other way around.
 function syncTypeFields(): void {
   const type = typeSelect.value as TransactionType;
@@ -27,12 +34,14 @@ function syncTypeFields(): void {
   toAccountRow.hidden = !transfer;
   categoryRow.hidden = transfer;
   accountLabel.textContent = transfer ? "From account" : "Account";
-  if (!transfer) fillCategoryOptions(categorySelect, type);
+  if (transfer) ensureDifferentToAccount();
+  else fillCategoryOptions(categorySelect, type);
   // Monthly bills are expenses only; recurring income isn't supported yet.
   repeatRow.hidden = editingId !== null || type !== "expense";
 }
 
 typeSelect.addEventListener("change", syncTypeFields);
+accountSelect.addEventListener("change", ensureDifferentToAccount);
 
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -97,6 +106,7 @@ list.addEventListener("click", async (event) => {
     field(form, "amount").value = centsToInput(t.amount);
     accountSelect.value = t.accountId;
     toAccountSelect.value = t.toAccountId ?? "";
+    ensureDifferentToAccount();
     categorySelect.value = t.categoryId ?? "";
     field(form, "description").value = t.description;
     billNote.hidden = !(t.billId && (await db.bills.get(t.billId)));
@@ -132,7 +142,6 @@ function resetForm(): void {
 async function fillAccounts(): Promise<void> {
   const count = await fillAccountOptions(accountSelect);
   await fillAccountOptions(toAccountSelect);
-  if (count > 1) toAccountSelect.selectedIndex = 1;
   $("#no-accounts").hidden = count > 0;
   form.hidden = count === 0;
 }
