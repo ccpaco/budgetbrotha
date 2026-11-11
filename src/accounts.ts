@@ -1,4 +1,4 @@
-import { db, newId, type AccountType } from "./db.js";
+import { db, newId, type Account, type AccountType } from "./db.js";
 import { nowStamp } from "./dates.js";
 import { $, el, field, initPage, formatBalance, isPrivate, onPrivacyChange, parseMoney, centsToInput, setMessage, showUndoToast } from "./ui.js";
 
@@ -104,9 +104,15 @@ function resetForm(): void {
   setMessage("");
 }
 
-async function render(): Promise<void> {
-  const accounts = await db.accounts.orderBy("name").toArray();
+// The last loaded accounts, so toggling Hide accounts can redraw the list without another query.
+let accounts: Account[] = [];
 
+async function render(): Promise<void> {
+  accounts = await db.accounts.orderBy("name").toArray();
+  drawList();
+}
+
+function drawList(): void {
   if (accounts.length === 0) {
     list.replaceChildren(el("li", { className: "empty" }, "No accounts yet. Add your first one above."));
     return;
@@ -138,6 +144,6 @@ onPrivacyChange(async () => {
     const account = await db.accounts.get(editingId);
     if (account) showBalance(account.openingBalance);
   }
-  await render();
+  drawList();
 });
 render();

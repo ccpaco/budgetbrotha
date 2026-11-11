@@ -1,8 +1,31 @@
-import { db, accountBalances } from "./db.js";
+import { db, accountBalances, type Account } from "./db.js";
 import { addMonths, dueDate } from "./dates.js";
 import { $, el, initPage, formatMoney, formatBalance, formatDate, onPrivacyChange } from "./ui.js";
 
 initPage();
+
+// Only the balances depend on Hide accounts, so toggling it redraws them from the last load
+// instead of querying the whole database again.
+let loaded: { accounts: Account[]; balances: Map<string, number> } | null = null;
+
+function drawBalances(): void {
+  if (!loaded) return;
+  const { accounts, balances } = loaded;
+  const total = [...balances.values()].reduce((sum, b) => sum + b, 0);
+  $("#total-balance").textContent = formatBalance(total);
+
+  $<HTMLUListElement>("#account-summary").replaceChildren(
+    ...(accounts.length
+      ? accounts.map((a) => {
+          const balance = balances.get(a.id) ?? 0;
+          return el("li", { className: "row" },
+            el("div", { className: "row-main" }, el("strong", {}, a.name)),
+            el("span", { className: `amount ${balance < 0 ? "negative" : ""}` }, formatBalance(balance)),
+          );
+        })
+      : [el("li", { className: "empty" }, "No accounts yet.")]),
+  );
+}
 
 async function render(): Promise<void> {
   const now = new Date();
@@ -41,26 +64,14 @@ async function render(): Promise<void> {
       : [el("li", { className: "empty" }, "Nothing else due this month.")]),
   );
 
-  const total = [...balances.values()].reduce((sum, b) => sum + b, 0);
+  loaded = { accounts, balances };
+  drawBalances();
+
   const income = monthTx.filter((t) => t.type === "income").reduce((sum, t) => sum + t.amount, 0);
   const spent = monthTx.filter((t) => t.type === "expense").reduce((sum, t) => sum + t.amount, 0);
 
-  $("#total-balance").textContent = formatBalance(total);
   $("#month-income").textContent = formatMoney(income);
   $("#month-spent").textContent = formatMoney(spent);
-
-  const accountList = $<HTMLUListElement>("#account-summary");
-  accountList.replaceChildren(
-    ...(accounts.length
-      ? accounts.map((a) => {
-          const balance = balances.get(a.id) ?? 0;
-          return el("li", { className: "row" },
-            el("div", { className: "row-main" }, el("strong", {}, a.name)),
-            el("span", { className: `amount ${balance < 0 ? "negative" : ""}` }, formatBalance(balance)),
-          );
-        })
-      : [el("li", { className: "empty" }, "No accounts yet.")]),
-  );
 
   const categoryNames = new Map(categories.map((c) => [c.id, c.name]));
   const byCategory = new Map<string, number>();
@@ -86,7 +97,7 @@ async function render(): Promise<void> {
   );
 }
 
-onPrivacyChange(render);
+onPrivacyChange(drawBalances);
 render();
 
 // Browsers can evict site data, so offer a JSON copy of everything the user has entered.
