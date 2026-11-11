@@ -53,32 +53,38 @@ export function centsToInput(cents: number): string {
 }
 
 // "Hide accounts" masks account balances everywhere. Transactions and monthly totals stay visible.
+// The flag lives in memory so the toggle works even when storage is unavailable; storage only
+// makes it survive a reload.
 const HIDE_KEY = "bb-hide-accounts";
 
-export function isPrivate(): boolean {
+function storedHidden(): boolean {
   try {
-    return privateFallback || localStorage.getItem(HIDE_KEY) === "1";
+    return localStorage.getItem(HIDE_KEY) === "1";
   } catch {
-    return privateFallback;
+    return false;
   }
 }
 
-function setPrivate(hidden: boolean): void {
+let hidden = storedHidden();
+
+export function isPrivate(): boolean {
+  return hidden;
+}
+
+function setPrivate(next: boolean): void {
+  hidden = next;
   try {
-    if (hidden) localStorage.setItem(HIDE_KEY, "1");
+    if (next) localStorage.setItem(HIDE_KEY, "1");
     else localStorage.removeItem(HIDE_KEY);
   } catch {
-    // Not remembered without storage, but the toggle still applies to this page view.
-    privateFallback = hidden;
+    // Not remembered, but the toggle still applies to this page view.
   }
   window.dispatchEvent(new Event("privacychange"));
 }
 
-let privateFallback = false;
-
 // Like formatMoney, but shows a mask while accounts are hidden.
 export function formatBalance(cents: number): string {
-  return isPrivate() || privateFallback ? "••••" : formatMoney(cents);
+  return hidden ? "••••" : formatMoney(cents);
 }
 
 // Pages call this to redraw whenever the Hide accounts toggle flips.
@@ -91,12 +97,17 @@ function addPrivacyToggle(): void {
   if (!header) return;
   const button = el("button", { type: "button", className: "privacy-toggle" });
   const sync = () => {
-    const hidden = isPrivate() || privateFallback;
     button.textContent = hidden ? "Show accounts" : "Hide accounts";
     button.setAttribute("aria-pressed", String(hidden));
   };
-  button.addEventListener("click", () => setPrivate(!(isPrivate() || privateFallback)));
+  button.addEventListener("click", () => setPrivate(!hidden));
   window.addEventListener("privacychange", sync);
+  // Another open tab or window flipped it.
+  window.addEventListener("storage", (event) => {
+    if (event.key !== HIDE_KEY || storedHidden() === hidden) return;
+    hidden = storedHidden();
+    window.dispatchEvent(new Event("privacychange"));
+  });
   sync();
   header.append(button);
 }
