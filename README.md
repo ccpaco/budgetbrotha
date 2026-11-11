@@ -32,7 +32,7 @@ Reload the browser after saving a file. The service worker is network-first, so 
 
 - **Start page and navigation.** The app opens on Transactions. The tab bar sits at the bottom of the window, and on a phone you can swipe left or right to move between tabs (`src/swipe.ts`).
 - **Hide accounts.** The header button masks account balances on Home and Accounts. Transactions and monthly totals stay visible. The choice is remembered per device.
-- **Account balances.** The Accounts page shows the amount you enter. Home shows that amount plus only the transactions dated after it was last edited (`balanceAsOf` in `src/db.ts`; the math is in `src/balances.ts` and covered by `npm test`), so correcting an amount to match your bank doesn't get skewed by older transactions.
+- **Account balances.** Accounts and Home show the same current balance: the last amount you entered plus only the transactions recorded since (`balanceAsOf` in `src/db.ts`; the math is in `src/balances.ts` and covered by `npm test`), so correcting an amount to match your bank doesn't get skewed by older transactions.
 - **Credit cards and transfers.** A new credit card starts at 0 and goes negative as you charge it. Record a Transfer from an account to the card to pay it down. Transfers aren't counted as income or spending.
 - **Collapsible cards.** Tap a card heading to fold it up; the state is remembered per page.
 

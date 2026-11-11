@@ -1,4 +1,4 @@
-import { db, newId, type Account, type AccountType } from "./db.js";
+import { db, newId, accountBalances, type Account, type AccountType } from "./db.js";
 import { nowStamp } from "./dates.js";
 import { $, el, field, initPage, formatBalance, isPrivate, onPrivacyChange, parseMoney, centsToInput, setMessage, showUndoToast } from "./ui.js";
 
@@ -32,19 +32,21 @@ form.addEventListener("submit", async (event) => {
   const name = String(data.get("name") ?? "").trim();
   const type = data.get("type") as AccountType;
   const rawBalance = String(data.get("openingBalance") ?? "");
-  const current = editingId ? await db.accounts.get(editingId) : undefined;
-  const keepBalance = current !== undefined && balanceMasked && rawBalance.trim() === "";
-  const openingBalance = keepBalance ? current.openingBalance : parseMoney(rawBalance || "0");
+  // The form shows the current balance (the same figure as Home), so compare against that.
+  const currentBalance = editingId ? (await accountBalances()).get(editingId) : undefined;
+  const keepBalance = currentBalance !== undefined && balanceMasked && rawBalance.trim() === "";
+  const balance = keepBalance ? currentBalance : parseMoney(rawBalance || "0");
 
   if (!name) return setMessage("Give the account a name.");
-  if (openingBalance === null) return setMessage("Starting balance must be a number like 1250.00.");
+  if (balance === null) return setMessage("Balance must be a number like 1250.00.");
 
   if (editingId) {
-    // Changing the amount re-bases Home's balance on it; transactions recorded up to now are already included.
-    const rebased = current && current.openingBalance !== openingBalance ? { balanceAsOf: nowStamp() } : {};
-    await db.accounts.update(editingId, { name, type, openingBalance, ...rebased });
+    // Typing a different balance re-bases the account on it from now; transactions recorded up to now
+    // are already included. Leaving it alone must not touch the stored amount, or they would count twice.
+    const rebased = balance !== currentBalance ? { openingBalance: balance, balanceAsOf: nowStamp() } : {};
+    await db.accounts.update(editingId, { name, type, ...rebased });
   } else {
-    await db.accounts.add({ id: newId(), name, type, openingBalance, createdAt: new Date().toISOString() });
+    await db.accounts.add({ id: newId(), name, type, openingBalance: balance, createdAt: new Date().toISOString() });
   }
   resetForm();
   await render();
@@ -66,10 +68,11 @@ list.addEventListener("click", async (event) => {
   if (button.dataset.action === "edit") {
     const account = await db.accounts.get(id);
     if (!account) return;
+    const balance = (await accountBalances()).get(id) ?? account.openingBalance;
     editingId = id;
     field(form, "name").value = account.name;
     field<HTMLSelectElement>(form, "type").value = account.type;
-    showBalance(account.openingBalance);
+    showBalance(balance);
     submitButton.textContent = "Save changes";
     cancelButton.hidden = false;
     form.scrollIntoView({ behavior: "smooth" });
@@ -104,11 +107,12 @@ function resetForm(): void {
   setMessage("");
 }
 
-// The last loaded accounts, so toggling Hide accounts can redraw the list without another query.
+// The last loaded data, so toggling Hide accounts can redraw the list without another query.
 let accounts: Account[] = [];
+let balances = new Map<string, number>();
 
 async function render(): Promise<void> {
-  accounts = await db.accounts.orderBy("name").toArray();
+  [accounts, balances] = await Promise.all([db.accounts.orderBy("name").toArray(), accountBalances()]);
   drawList();
 }
 
@@ -120,7 +124,7 @@ function drawList(): void {
 
   list.replaceChildren(
     ...accounts.map((account) => {
-      const balance = account.openingBalance;
+      const balance = balances.get(account.id) ?? account.openingBalance;
       return el(
         "li",
         { className: "row" },
@@ -140,10 +144,7 @@ function drawList(): void {
 
 onPrivacyChange(async () => {
   // Turning Hide accounts on mid-edit must not leave the real balance sitting in the form.
-  if (editingId && isPrivate() && !balanceMasked) {
-    const account = await db.accounts.get(editingId);
-    if (account) showBalance(account.openingBalance);
-  }
+  if (editingId && isPrivate() && !balanceMasked) showBalance(0);
   drawList();
 });
 render();

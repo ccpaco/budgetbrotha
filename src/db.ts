@@ -14,7 +14,9 @@ export interface Account {
   id: string;
   name: string;
   type: AccountType;
-  openingBalance: number; // the amount edited on the Accounts page
+  // The balance as of `balanceAsOf` (the amount typed on the Accounts page). The current balance is this plus
+  // the transactions recorded since: see computeBalances. Not renamed to avoid migrating stored data.
+  openingBalance: number;
   // Local timestamp (see nowStamp) of the last edit to `openingBalance`. Transactions recorded before
   // it are already part of that amount; unset means every transaction counts.
   balanceAsOf?: string;
