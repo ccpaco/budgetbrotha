@@ -1,7 +1,7 @@
 import { db, newId, postDueBills, type Bill, type TxType } from "./db.js";
 import { today, monthOf, addMonths, dueDate, ordinal } from "./dates.js";
 import { fillAccountOptions, fillCategoryOptions } from "./pickers.js";
-import { $, el, field, initPage, formatMoney, formatDate, parseMoney, centsToInput, setMessage, showUndoToast, scrollToForm } from "./ui.js";
+import { $, el, field, initPage, formatMoney, formatDate, parseMoney, centsToInput, setMessage, showUndoToast, scrollToForm, rowAction } from "./ui.js";
 
 initPage();
 
@@ -146,11 +146,9 @@ async function render(): Promise<void> {
         "li",
         { className: `row ${bill.active ? "" : "paused"}` },
         el("div", { className: "row-actions" },
-          el("button", { type: "button", className: "link", title: "Edit", ariaLabel: "Edit", dataset: { action: "edit", id: bill.id } }, "✎"),
-          el("button", { type: "button", className: "link", title: bill.active ? "Pause" : "Resume", ariaLabel: bill.active ? "Pause" : "Resume", dataset: { action: bill.active ? "pause" : "resume", id: bill.id } },
-            bill.active ? "⏸" : "▶",
-          ),
-          el("button", { type: "button", className: "link danger", title: "Delete", ariaLabel: "Delete", dataset: { action: "delete", id: bill.id } }, "✕"),
+          rowAction("edit", bill.id, "Edit", "✎", bill.name),
+          rowAction(bill.active ? "pause" : "resume", bill.id, bill.active ? "Pause" : "Resume", bill.active ? "⏸" : "▶", bill.name),
+          rowAction("delete", bill.id, "Delete", "✕", bill.name, true),
         ),
         el("div", { className: "row-main" },
           el("strong", {}, bill.name),

@@ -1,5 +1,5 @@
 import { db, newId, type TxType } from "./db.js";
-import { $, el, field, initPage, setMessage, showUndoToast, scrollToForm } from "./ui.js";
+import { $, el, field, initPage, setMessage, showUndoToast, scrollToForm, rowAction } from "./ui.js";
 
 initPage();
 
@@ -98,8 +98,8 @@ async function render(): Promise<void> {
           "li",
           { className: "row" },
           el("div", { className: "row-actions" },
-            el("button", { type: "button", className: "link", title: "Edit", ariaLabel: "Edit", dataset: { action: "edit", id: category.id } }, "✎"),
-            el("button", { type: "button", className: "link danger", title: "Delete", ariaLabel: "Delete", dataset: { action: "delete", id: category.id } }, "✕"),
+            rowAction("edit", category.id, "Edit", "✎", category.name),
+            rowAction("delete", category.id, "Delete", "✕", category.name, true),
           ),
           el("div", { className: "row-main" }, el("strong", {}, category.name)),
         ),

@@ -1,6 +1,6 @@
 import { db, newId, accountBalances, type Account, type AccountType } from "./db.js";
 import { nowStamp } from "./dates.js";
-import { $, el, field, initPage, formatBalance, isPrivate, onPrivacyChange, parseMoney, centsToInput, setMessage, showUndoToast, scrollToForm } from "./ui.js";
+import { $, el, field, initPage, formatBalance, isPrivate, onPrivacyChange, parseMoney, centsToInput, setMessage, showUndoToast, scrollToForm, rowAction } from "./ui.js";
 
 initPage();
 
@@ -129,8 +129,8 @@ function drawList(): void {
         "li",
         { className: "row" },
         el("div", { className: "row-actions" },
-          el("button", { type: "button", className: "link", title: "Edit", ariaLabel: "Edit", dataset: { action: "edit", id: account.id } }, "✎"),
-          el("button", { type: "button", className: "link danger", title: "Delete", ariaLabel: "Delete", dataset: { action: "delete", id: account.id } }, "✕"),
+          rowAction("edit", account.id, "Edit", "✎", account.name),
+          rowAction("delete", account.id, "Delete", "✕", account.name, true),
         ),
         el("div", { className: "row-main" },
           el("strong", {}, account.name),

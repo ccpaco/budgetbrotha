@@ -117,6 +117,12 @@ export function formatDate(isoDate: string): string {
   return new Date(y, m - 1, d).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
 }
 
+// An icon-only button for a list row. The label names the item, so a screen reader hears "Edit Costco"
+// instead of the same bare "Edit" on every row.
+export function rowAction(action: string, id: string, label: string, glyph: string, subject: string, danger = false): HTMLButtonElement {
+  return el("button", { type: "button", className: danger ? "link danger" : "link", title: label, ariaLabel: `${label} ${subject}`, dataset: { action, id } }, glyph);
+}
+
 // Brings the form into view when an item is picked for editing, without animating for people who asked for less motion.
 export function scrollToForm(form: HTMLElement): void {
   const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;

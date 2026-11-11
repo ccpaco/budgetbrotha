@@ -1,7 +1,7 @@
 import { db, newId, signedAmount, postDueBills, type TxType, type TransactionType } from "./db.js";
 import { today, nowStamp, monthOf, addMonths } from "./dates.js";
 import { fillAccountOptions, fillCategoryOptions } from "./pickers.js";
-import { $, el, field, initPage, formatMoney, formatDate, parseMoney, centsToInput, setMessage, showUndoToast, scrollToForm } from "./ui.js";
+import { $, el, field, initPage, formatMoney, formatDate, parseMoney, centsToInput, setMessage, showUndoToast, scrollToForm, rowAction } from "./ui.js";
 
 initPage();
 
@@ -177,15 +177,16 @@ async function render(): Promise<void> {
       const transfer = t.type === "transfer";
       const amount = signedAmount(t);
       const category = t.categoryId ? categoryNames.get(t.categoryId) : undefined;
+      const title = t.description || (transfer ? "Transfer" : category) || (t.type === "income" ? "Income" : "Expense");
       return el(
         "li",
         { className: "row" },
         el("div", { className: "row-actions" },
-          el("button", { type: "button", className: "link", title: "Edit", ariaLabel: "Edit", dataset: { action: "edit", id: t.id } }, "✎"),
-          el("button", { type: "button", className: "link danger", title: "Delete", ariaLabel: "Delete", dataset: { action: "delete", id: t.id } }, "✕"),
+          rowAction("edit", t.id, "Edit", "✎", title),
+          rowAction("delete", t.id, "Delete", "✕", title, true),
         ),
         el("div", { className: "row-main" },
-          el("strong", {}, t.description || (transfer ? "Transfer" : category) || (t.type === "income" ? "Income" : "Expense")),
+          el("strong", {}, title),
           el("span", { className: "muted" },
             [
               formatDate(t.date),
