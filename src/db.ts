@@ -1,5 +1,8 @@
 import Dexie, { type EntityTable } from "dexie";
-import { today, addMonths, dueDate } from "./dates.js";
+import { today, nowStamp, addMonths, dueDate } from "./dates.js";
+import { computeBalances } from "./balances.js";
+
+export { signedAmount } from "./balances.js";
 
 export type AccountType = "checking" | "savings" | "credit" | "cash";
 export type TxType = "expense" | "income";
@@ -12,7 +15,8 @@ export interface Account {
   name: string;
   type: AccountType;
   openingBalance: number; // the amount edited on the Accounts page
-  // Transactions dated on or before this day are already part of `openingBalance` (set when it is edited).
+  // Local timestamp (see nowStamp) of the last edit to `openingBalance`. Transactions recorded before
+  // it are already part of that amount; unset means every transaction counts.
   balanceAsOf?: string;
   createdAt: string;
 }
@@ -33,6 +37,7 @@ export interface Transaction {
   categoryId?: string;
   description: string;
   billId?: string; // set when the transaction was posted by a monthly bill
+  createdAt?: string; // local timestamp (see nowStamp) of when it was recorded; absent on older data
 }
 
 // A monthly bill is a rule; each month it posts an ordinary Transaction.
@@ -84,16 +89,12 @@ db.on("populate", (tx) => {
 
 export const newId = () => crypto.randomUUID();
 
-// The effect on `accountId`. A transfer also credits `toAccountId` (see accountBalances).
-export function signedAmount(t: Transaction): number {
-  return t.type === "income" ? t.amount : -t.amount;
-}
-
 // Records every month a bill has come due since it last posted, catching up missed months.
 // Runs in one read-write transaction so two open tabs can't both post the same month, and
 // skips any month whose transaction already exists (ids are `${billId}:${YYYY-MM}`).
 export async function postDueBills(): Promise<void> {
   const now = today();
+  const createdAt = nowStamp();
   await db.transaction("rw", db.bills, db.transactions, async () => {
     for (const bill of await db.bills.toArray()) {
       if (!bill.active) continue;
@@ -110,6 +111,7 @@ export async function postDueBills(): Promise<void> {
           categoryId: bill.categoryId,
           description: bill.name,
           billId: bill.id,
+          createdAt,
         });
         month = addMonths(month, 1);
       }
@@ -125,19 +127,7 @@ export async function postDueBills(): Promise<void> {
 // Post due bills before any page runs its first query.
 db.on("ready", postDueBills);
 
-// Balance as shown on Home: the account's amount plus the transactions recorded after it was set.
-// Editing the amount on the Accounts page re-bases it instead of being offset by old transactions.
 export async function accountBalances(): Promise<Map<string, number>> {
   const [accounts, transactions] = await Promise.all([db.accounts.toArray(), db.transactions.toArray()]);
-  const balances = new Map(accounts.map((a) => [a.id, a.openingBalance]));
-  const asOf = new Map(accounts.map((a) => [a.id, a.balanceAsOf ?? ""]));
-  const apply = (accountId: string, date: string, delta: number) => {
-    if (date <= (asOf.get(accountId) ?? "")) return;
-    balances.set(accountId, (balances.get(accountId) ?? 0) + delta);
-  };
-  for (const t of transactions) {
-    apply(t.accountId, t.date, signedAmount(t));
-    if (t.type === "transfer" && t.toAccountId) apply(t.toAccountId, t.date, t.amount);
-  }
-  return balances;
+  return computeBalances(accounts, transactions);
 }

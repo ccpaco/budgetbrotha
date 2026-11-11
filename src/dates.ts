@@ -6,6 +6,13 @@ export function today(): string {
   return new Date().toLocaleDateString("en-CA"); // en-CA formats as YYYY-MM-DD
 }
 
+// Local date and time as "YYYY-MM-DDTHH:mm:ss.sss". It sorts as text and starts with today()'s format.
+export function nowStamp(): string {
+  const d = new Date();
+  const ms = String(d.getMilliseconds()).padStart(3, "0");
+  return `${today()}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}.${ms}`;
+}
+
 export function monthOf(date: string): string {
   return date.slice(0, 7);
 }

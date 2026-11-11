@@ -1,5 +1,5 @@
 import { db, newId, type AccountType } from "./db.js";
-import { today } from "./dates.js";
+import { nowStamp } from "./dates.js";
 import { $, el, field, initPage, formatBalance, onPrivacyChange, parseMoney, centsToInput, setMessage, showUndoToast } from "./ui.js";
 
 initPage();
@@ -28,9 +28,9 @@ form.addEventListener("submit", async (event) => {
   if (openingBalance === null) return setMessage("Starting balance must be a number like 1250.00.");
 
   if (editingId) {
-    // Changing the amount re-bases Home's balance on it from today; transactions up to now are already included.
+    // Changing the amount re-bases Home's balance on it; transactions recorded up to now are already included.
     const current = await db.accounts.get(editingId);
-    const rebased = current && current.openingBalance !== openingBalance ? { balanceAsOf: today() } : {};
+    const rebased = current && current.openingBalance !== openingBalance ? { balanceAsOf: nowStamp() } : {};
     await db.accounts.update(editingId, { name, type, openingBalance, ...rebased });
   } else {
     await db.accounts.add({ id: newId(), name, type, openingBalance, createdAt: new Date().toISOString() });

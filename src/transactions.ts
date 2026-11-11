@@ -1,5 +1,5 @@
 import { db, newId, signedAmount, postDueBills, type TxType, type TransactionType } from "./db.js";
-import { today, monthOf, addMonths } from "./dates.js";
+import { today, nowStamp, monthOf, addMonths } from "./dates.js";
 import { fillAccountOptions, fillCategoryOptions } from "./pickers.js";
 import { $, el, field, initPage, formatMoney, formatDate, parseMoney, centsToInput, setMessage, showUndoToast } from "./ui.js";
 
@@ -72,7 +72,7 @@ form.addEventListener("submit", async (event) => {
     });
     await postDueBills();
   } else {
-    await db.transactions.add({ id: newId(), ...record });
+    await db.transactions.add({ id: newId(), ...record, createdAt: nowStamp() });
   }
   resetForm();
   if (repeats && date > today()) setMessage(`Monthly bill saved. It will first post on ${formatDate(date)}.`, "info");
