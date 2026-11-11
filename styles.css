@@ -469,6 +469,14 @@ button.link.danger {
   white-space: nowrap;
 }
 
+.more {
+  padding-top: 8px;
+}
+
+.more button {
+  width: 100%;
+}
+
 .empty {
   color: var(--muted);
   padding: 8px 0;

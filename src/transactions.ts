@@ -90,9 +90,19 @@ form.addEventListener("submit", async (event) => {
 
 cancelButton.addEventListener("click", resetForm);
 
+// History shows the newest transactions first and reveals more on demand, so years of data don't make
+// every page load build thousands of rows.
+const PAGE_SIZE = 50;
+let visible = PAGE_SIZE;
+
 list.addEventListener("click", async (event) => {
   const button = (event.target as Element).closest<HTMLButtonElement>("button[data-action]");
   if (!button) return;
+  if (button.dataset.action === "more") {
+    visible += PAGE_SIZE;
+    await render();
+    return;
+  }
   const id = button.dataset.id!;
 
   if (button.dataset.action === "edit") {
@@ -161,8 +171,9 @@ async function render(): Promise<void> {
     return;
   }
 
+  const rest = transactions.length - visible;
   list.replaceChildren(
-    ...transactions.map((t) => {
+    ...transactions.slice(0, visible).map((t) => {
       const transfer = t.type === "transfer";
       const amount = signedAmount(t);
       const category = t.categoryId ? categoryNames.get(t.categoryId) : undefined;
@@ -188,6 +199,11 @@ async function render(): Promise<void> {
         el("span", { className: `amount ${transfer ? "" : amount < 0 ? "negative" : "positive"}` }, formatMoney(transfer ? t.amount : amount)),
       );
     }),
+    ...(rest > 0
+      ? [el("li", { className: "more" },
+          el("button", { type: "button", className: "secondary", dataset: { action: "more" } }, `Show more (${rest} older)`),
+        )]
+      : []),
   );
 }
 
