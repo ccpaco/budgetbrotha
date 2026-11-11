@@ -168,14 +168,20 @@ function redirectToStartPage(page: string): void {
 }
 
 // Cards marked data-collapsible fold up to just their heading. The state is remembered per page.
+// The heading's contents move into a real <button>, so it keeps its heading role and gets keyboard
+// and screen-reader behaviour (aria-expanded) for free.
 function makeCollapsible(card: HTMLElement, page: string): void {
   const heading = card.querySelector<HTMLElement>(":scope > h2");
   if (!heading) return;
   const key = `bb-collapsed:${page}:${heading.firstChild?.textContent?.trim()}`;
 
+  const toggleButton = el("button", { type: "button", className: "collapse-toggle" });
+  toggleButton.append(...heading.childNodes);
+  heading.append(toggleButton);
+
   const set = (collapsed: boolean) => {
     card.classList.toggle("collapsed", collapsed);
-    heading.setAttribute("aria-expanded", String(!collapsed));
+    toggleButton.setAttribute("aria-expanded", String(!collapsed));
   };
   const save = (collapsed: boolean) => {
     try {
@@ -192,8 +198,6 @@ function makeCollapsible(card: HTMLElement, page: string): void {
   } catch {
     // Treat unreadable storage as "expanded".
   }
-  heading.tabIndex = 0;
-  heading.setAttribute("role", "button");
   set(saved);
 
   const toggle = () => {
@@ -201,13 +205,7 @@ function makeCollapsible(card: HTMLElement, page: string): void {
     set(collapsed);
     save(collapsed);
   };
-  heading.addEventListener("click", toggle);
-  heading.addEventListener("keydown", (event) => {
-    if (event.key === "Enter" || event.key === " ") {
-      event.preventDefault();
-      toggle();
-    }
-  });
+  toggleButton.addEventListener("click", toggle);
 }
 
 export function initPage(): void {

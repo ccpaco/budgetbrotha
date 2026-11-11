@@ -172,18 +172,29 @@ main {
   font-size: 1.05rem;
 }
 
-/* Collapsible cards: the heading is the toggle. */
+/* Collapsible cards: a button inside the heading is the toggle. */
 .card[data-collapsible] > h2 {
+  margin-bottom: 4px;
+}
+
+.collapse-toggle {
   display: flex;
   align-items: center;
   gap: 6px;
-  cursor: pointer;
+  width: 100%;
+  min-height: 44px;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  background: none;
   user-select: none;
 }
 
-.card[data-collapsible] > h2::after {
+.collapse-toggle::after {
   content: "▾";
   margin-left: auto;
+  padding-left: 8px;
   color: var(--muted);
 }
 
@@ -191,7 +202,7 @@ main {
   margin-bottom: 0;
 }
 
-.card.collapsed > h2::after {
+.card.collapsed .collapse-toggle::after {
   content: "▸";
 }
 
