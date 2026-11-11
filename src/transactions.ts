@@ -189,7 +189,7 @@ async function render(): Promise<void> {
           el("strong", {}, title),
           el("span", { className: "muted" },
             [
-              formatDate(t.date),
+              formatDate(t.date, { omitCurrentYear: true }),
               ...(transfer
                 ? [`${accountNames.get(t.accountId) ?? "Unknown account"} → ${accountNames.get(t.toAccountId ?? "") ?? "Unknown account"}`]
                 : [category ?? "Uncategorized", accountNames.get(t.accountId) ?? "Unknown account"]),

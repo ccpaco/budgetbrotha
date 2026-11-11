@@ -112,9 +112,12 @@ function addPrivacyToggle(): void {
   header.append(button);
 }
 
-export function formatDate(isoDate: string): string {
+// `omitCurrentYear` drops the year for dates in this year, which keeps dense lists to fewer wrapped lines.
+export function formatDate(isoDate: string, options: { omitCurrentYear?: boolean; now?: Date } = {}): string {
   const [y, m, d] = isoDate.split("-").map(Number);
-  return new Date(y, m - 1, d).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+  const sameYear = y === (options.now ?? new Date()).getFullYear();
+  const showYear = !(options.omitCurrentYear && sameYear);
+  return new Date(y, m - 1, d).toLocaleDateString(undefined, { month: "short", day: "numeric", ...(showYear && { year: "numeric" }) });
 }
 
 // An icon-only button for a list row. The label names the item, so a screen reader hears "Edit Costco"
