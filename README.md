@@ -24,7 +24,8 @@ Reload the browser after saving a file. The service worker is network-first, so 
 | Path | Purpose |
 | --- | --- |
 | `*.html` | One page per screen. Each declares an import map so `import "dexie"` resolves to `vendor/dexie.mjs`. |
-| `src/*.ts` | Page scripts plus `db.ts` (Dexie schema) and `ui.ts` (shared helpers). Compiled to `js/`. |
+| `src/*.ts` | Page scripts plus `db.ts` (Dexie schema), `ui.ts` (shared helpers) and the Dexie-free `balances.ts`/`billing.ts`/`dates.ts` logic. Compiled to `js/`. |
+| `tests/` | `node:test` suites for the pure logic (`npm test` builds, then runs them against `js/`). |
 | `sw.js` | Service worker. Add new files to `APP_SHELL` and bump `CACHE`. |
 | `scripts/` | Node helpers for dev, vendoring and icon generation. |
 

@@ -1,5 +1,6 @@
 import Dexie, { type EntityTable } from "dexie";
-import { today, nowStamp, addMonths, dueDate } from "./dates.js";
+import { today, nowStamp } from "./dates.js";
+import { dueTransactions } from "./billing.js";
 import { computeBalances } from "./balances.js";
 
 export { signedAmount } from "./balances.js";
@@ -101,27 +102,12 @@ export async function postDueBills(): Promise<void> {
     for (const bill of await db.bills.toArray()) {
       if (!bill.active) continue;
 
-      const due: Transaction[] = [];
-      let month = addMonths(bill.lastPostedMonth, 1);
-      while (dueDate(month, bill.dayOfMonth) <= now) {
-        due.push({
-          id: `${bill.id}:${month}`,
-          date: dueDate(month, bill.dayOfMonth),
-          type: bill.type,
-          amount: bill.amount,
-          accountId: bill.accountId,
-          categoryId: bill.categoryId,
-          description: bill.name,
-          billId: bill.id,
-          createdAt,
-        });
-        month = addMonths(month, 1);
-      }
+      const { due, lastPostedMonth } = dueTransactions(bill, now, createdAt);
       if (due.length === 0) continue;
 
       const existing = await db.transactions.bulkGet(due.map((t) => t.id));
       await db.transactions.bulkAdd(due.filter((_, i) => !existing[i]));
-      await db.bills.update(bill.id, { lastPostedMonth: addMonths(month, -1) });
+      await db.bills.update(bill.id, { lastPostedMonth });
     }
   });
 }
