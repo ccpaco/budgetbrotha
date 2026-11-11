@@ -15,6 +15,16 @@ export function enableSwipeNavigation(): void {
 
   let start: { x: number; y: number } | null = null;
 
+  // Don't swipe away from a form the user has typed into: the draft would be lost. Resetting the form
+  // (after a save or Cancel) clears this, because `reset` bubbles up to the document.
+  let hasDraft = false;
+  document.addEventListener("input", (event) => {
+    if ((event.target as Element).closest("form")) hasDraft = true;
+  });
+  document.addEventListener("reset", () => {
+    hasDraft = false;
+  });
+
   document.addEventListener(
     "touchstart",
     (event) => {
@@ -28,7 +38,7 @@ export function enableSwipeNavigation(): void {
   document.addEventListener(
     "touchend",
     (event) => {
-      if (!start) return;
+      if (!start || hasDraft) return;
       const dx = event.changedTouches[0].clientX - start.x;
       const dy = event.changedTouches[0].clientY - start.y;
       start = null;
