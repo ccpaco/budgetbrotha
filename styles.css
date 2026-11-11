@@ -474,6 +474,18 @@ button.link.danger {
   padding: 8px 0;
 }
 
+/* Text for screen readers only. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 /* Undo toast shown after deletes, above the bottom nav. */
 
 .toast {

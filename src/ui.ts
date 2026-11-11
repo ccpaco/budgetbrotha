@@ -129,6 +129,22 @@ export function setMessage(text: string, kind: "error" | "info" = "error"): void
   box.className = `form-message ${text ? kind : ""}`;
 }
 
+// Screen readers only reliably announce changes to a live region that already exists, so one is created
+// at page start and the toast's message is mirrored into it.
+function addStatusRegion(): void {
+  const region = el("div", { id: "sr-status", className: "sr-only" });
+  region.setAttribute("role", "status");
+  region.setAttribute("aria-live", "polite");
+  document.body.append(region);
+}
+
+function announce(message: string): void {
+  const region = document.querySelector<HTMLElement>("#sr-status");
+  if (!region) return;
+  region.textContent = "";
+  window.setTimeout(() => (region.textContent = message), 50); // empty first so a repeated message is read again
+}
+
 // Deletes happen straight away and a toast offers Undo, instead of a blocking confirm() dialog.
 const TOAST_MS = 6000;
 let toastTimer: number | undefined;
@@ -137,8 +153,6 @@ export function showUndoToast(message: string, undo: () => Promise<void>): void 
   let toast = document.querySelector<HTMLElement>(".toast");
   if (!toast) {
     toast = el("div", { className: "toast", hidden: true });
-    toast.setAttribute("role", "status");
-    toast.setAttribute("aria-live", "polite");
     document.body.append(toast);
   }
   const hide = () => {
@@ -153,6 +167,7 @@ export function showUndoToast(message: string, undo: () => Promise<void>): void 
   });
   toast.replaceChildren(el("span", { textContent: message }), undoButton);
   toast.hidden = false;
+  announce(message);
   window.clearTimeout(toastTimer);
   toastTimer = window.setTimeout(hide, TOAST_MS);
 }
@@ -219,6 +234,7 @@ export function initPage(): void {
   redirectToStartPage(page);
   addPrivacyToggle();
   enableSwipeNavigation();
+  addStatusRegion();
   requestPersistentStorage();
   for (const card of document.querySelectorAll<HTMLElement>(".card[data-collapsible]")) makeCollapsible(card, page);
   for (const link of document.querySelectorAll<HTMLAnchorElement>("nav.tabs a")) {
