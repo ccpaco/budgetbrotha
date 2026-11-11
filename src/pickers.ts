@@ -2,10 +2,13 @@
 import { db, type TxType } from "./db.js";
 import { el } from "./ui.js";
 
-// Returns how many accounts exist so the caller can show a "add an account first" hint.
-export async function fillAccountOptions(select: HTMLSelectElement): Promise<number> {
+// Fills every given <select> from one query. Returns how many accounts exist so the caller can
+// show a "add an account first" hint.
+export async function fillAccountOptions(...selects: HTMLSelectElement[]): Promise<number> {
   const accounts = await db.accounts.orderBy("name").toArray();
-  select.replaceChildren(...accounts.map((a) => el("option", { value: a.id }, a.name)));
+  for (const select of selects) {
+    select.replaceChildren(...accounts.map((a) => el("option", { value: a.id }, a.name)));
+  }
   return accounts.length;
 }
 

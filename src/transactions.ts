@@ -140,8 +140,7 @@ function resetForm(): void {
 }
 
 async function fillAccounts(): Promise<void> {
-  const count = await fillAccountOptions(accountSelect);
-  await fillAccountOptions(toAccountSelect);
+  const count = await fillAccountOptions(accountSelect, toAccountSelect);
   $("#no-accounts").hidden = count > 0;
   form.hidden = count === 0;
 }
