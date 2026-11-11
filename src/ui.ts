@@ -57,9 +57,9 @@ const HIDE_KEY = "bb-hide-accounts";
 
 export function isPrivate(): boolean {
   try {
-    return localStorage.getItem(HIDE_KEY) === "1";
+    return privateFallback || localStorage.getItem(HIDE_KEY) === "1";
   } catch {
-    return false;
+    return privateFallback;
   }
 }
 

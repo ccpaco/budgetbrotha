@@ -1,6 +1,6 @@
 import { db, newId, type AccountType } from "./db.js";
 import { nowStamp } from "./dates.js";
-import { $, el, field, initPage, formatBalance, onPrivacyChange, parseMoney, centsToInput, setMessage, showUndoToast } from "./ui.js";
+import { $, el, field, initPage, formatBalance, isPrivate, onPrivacyChange, parseMoney, centsToInput, setMessage, showUndoToast } from "./ui.js";
 
 initPage();
 
@@ -16,20 +16,31 @@ const list = $<HTMLUListElement>("#account-list");
 const submitButton = $<HTMLButtonElement>("#submit-button");
 const cancelButton = $<HTMLButtonElement>("#cancel-button");
 let editingId: string | null = null;
+// While Hide accounts is on, the edit form doesn't show the real balance. Leaving the field blank keeps it.
+let balanceMasked = false;
+
+function showBalance(cents: number): void {
+  const input = field(form, "openingBalance");
+  balanceMasked = isPrivate();
+  input.value = balanceMasked ? "" : centsToInput(cents);
+  input.placeholder = balanceMasked ? "Hidden: leave blank to keep" : "0.00";
+}
 
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
   const data = new FormData(form);
   const name = String(data.get("name") ?? "").trim();
   const type = data.get("type") as AccountType;
-  const openingBalance = parseMoney(String(data.get("openingBalance") || "0"));
+  const rawBalance = String(data.get("openingBalance") ?? "");
+  const current = editingId ? await db.accounts.get(editingId) : undefined;
+  const keepBalance = current !== undefined && balanceMasked && rawBalance.trim() === "";
+  const openingBalance = keepBalance ? current.openingBalance : parseMoney(rawBalance || "0");
 
   if (!name) return setMessage("Give the account a name.");
   if (openingBalance === null) return setMessage("Starting balance must be a number like 1250.00.");
 
   if (editingId) {
     // Changing the amount re-bases Home's balance on it; transactions recorded up to now are already included.
-    const current = await db.accounts.get(editingId);
     const rebased = current && current.openingBalance !== openingBalance ? { balanceAsOf: nowStamp() } : {};
     await db.accounts.update(editingId, { name, type, openingBalance, ...rebased });
   } else {
@@ -44,7 +55,7 @@ cancelButton.addEventListener("click", resetForm);
 // A new credit card starts at 0; it goes negative as you charge it and is paid off with a transfer.
 field<HTMLSelectElement>(form, "type").addEventListener("change", (event) => {
   const balance = field(form, "openingBalance");
-  if ((event.target as HTMLSelectElement).value === "credit" && balance.value.trim() === "") balance.value = "0.00";
+  if ((event.target as HTMLSelectElement).value === "credit" && !balanceMasked && balance.value.trim() === "") balance.value = "0.00";
 });
 
 list.addEventListener("click", async (event) => {
@@ -58,7 +69,7 @@ list.addEventListener("click", async (event) => {
     editingId = id;
     field(form, "name").value = account.name;
     field<HTMLSelectElement>(form, "type").value = account.type;
-    field(form, "openingBalance").value = centsToInput(account.openingBalance);
+    showBalance(account.openingBalance);
     submitButton.textContent = "Save changes";
     cancelButton.hidden = false;
     form.scrollIntoView({ behavior: "smooth" });
@@ -85,7 +96,9 @@ list.addEventListener("click", async (event) => {
 
 function resetForm(): void {
   editingId = null;
+  balanceMasked = false;
   form.reset();
+  field(form, "openingBalance").placeholder = "0.00";
   submitButton.textContent = "Add account";
   cancelButton.hidden = true;
   setMessage("");
@@ -119,5 +132,12 @@ async function render(): Promise<void> {
   );
 }
 
-onPrivacyChange(render);
+onPrivacyChange(async () => {
+  // Turning Hide accounts on mid-edit must not leave the real balance sitting in the form.
+  if (editingId && isPrivate() && !balanceMasked) {
+    const account = await db.accounts.get(editingId);
+    if (account) showBalance(account.openingBalance);
+  }
+  await render();
+});
 render();
