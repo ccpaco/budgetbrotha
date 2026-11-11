@@ -1,7 +1,7 @@
 import { db, newId, signedAmount, postDueBills, type TxType, type TransactionType } from "./db.js";
 import { today, nowStamp, monthOf, addMonths } from "./dates.js";
 import { fillAccountOptions, fillCategoryOptions } from "./pickers.js";
-import { $, el, field, initPage, formatMoney, formatDate, parseMoney, centsToInput, setMessage, showUndoToast } from "./ui.js";
+import { $, el, field, initPage, formatMoney, formatDate, parseMoney, centsToInput, setMessage, showUndoToast, scrollToForm } from "./ui.js";
 
 initPage();
 
@@ -112,7 +112,7 @@ list.addEventListener("click", async (event) => {
     billNote.hidden = !(t.billId && (await db.bills.get(t.billId)));
     submitButton.textContent = "Save changes";
     cancelButton.hidden = false;
-    form.scrollIntoView({ behavior: "smooth" });
+    scrollToForm(form);
   }
 
   if (button.dataset.action === "delete") {

@@ -1,6 +1,6 @@
 import { db, newId, accountBalances, type Account, type AccountType } from "./db.js";
 import { nowStamp } from "./dates.js";
-import { $, el, field, initPage, formatBalance, isPrivate, onPrivacyChange, parseMoney, centsToInput, setMessage, showUndoToast } from "./ui.js";
+import { $, el, field, initPage, formatBalance, isPrivate, onPrivacyChange, parseMoney, centsToInput, setMessage, showUndoToast, scrollToForm } from "./ui.js";
 
 initPage();
 
@@ -75,7 +75,7 @@ list.addEventListener("click", async (event) => {
     showBalance(balance);
     submitButton.textContent = "Save changes";
     cancelButton.hidden = false;
-    form.scrollIntoView({ behavior: "smooth" });
+    scrollToForm(form);
   }
 
   if (button.dataset.action === "delete") {

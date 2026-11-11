@@ -1,7 +1,7 @@
 import { db, newId, postDueBills, type Bill, type TxType } from "./db.js";
 import { today, monthOf, addMonths, dueDate, ordinal } from "./dates.js";
 import { fillAccountOptions, fillCategoryOptions } from "./pickers.js";
-import { $, el, field, initPage, formatMoney, formatDate, parseMoney, centsToInput, setMessage, showUndoToast } from "./ui.js";
+import { $, el, field, initPage, formatMoney, formatDate, parseMoney, centsToInput, setMessage, showUndoToast, scrollToForm } from "./ui.js";
 
 initPage();
 
@@ -69,7 +69,7 @@ list.addEventListener("click", async (event) => {
       submitButton.textContent = "Save changes";
       cancelButton.hidden = false;
       setMessage("Changes apply to future months. Already-posted months stay as they are.", "info");
-      form.scrollIntoView({ behavior: "smooth" });
+      scrollToForm(form);
       return;
 
     case "pause":

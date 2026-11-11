@@ -1,5 +1,5 @@
 import { db, newId, type TxType } from "./db.js";
-import { $, el, field, initPage, setMessage, showUndoToast } from "./ui.js";
+import { $, el, field, initPage, setMessage, showUndoToast, scrollToForm } from "./ui.js";
 
 initPage();
 
@@ -54,7 +54,7 @@ for (const list of [expenseList, incomeList]) {
       field<HTMLSelectElement>(form, "kind").value = category.kind;
       submitButton.textContent = "Save changes";
       cancelButton.hidden = false;
-      form.scrollIntoView({ behavior: "smooth" });
+      scrollToForm(form);
     }
 
     if (button.dataset.action === "delete") {

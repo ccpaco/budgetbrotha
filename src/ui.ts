@@ -117,6 +117,12 @@ export function formatDate(isoDate: string): string {
   return new Date(y, m - 1, d).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
 }
 
+// Brings the form into view when an item is picked for editing, without animating for people who asked for less motion.
+export function scrollToForm(form: HTMLElement): void {
+  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  form.scrollIntoView({ behavior: reduce ? "auto" : "smooth" });
+}
+
 export function setMessage(text: string, kind: "error" | "info" = "error"): void {
   const box = $("#form-message");
   box.textContent = text;
