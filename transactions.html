@@ -3,17 +3,22 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#1f6f5c">
+  <meta name="theme-color" content="#1f6f5c" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#3fa98e" media="(prefers-color-scheme: dark)">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Budget">
   <title>Transactions · BudgetBrotha</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
   <link rel="stylesheet" href="styles.css">
   <script type="importmap">{ "imports": { "dexie": "./vendor/dexie.mjs" } }</script>
   <script type="module" src="js/transactions.js"></script>
 </head>
 <body>
   <header class="app-header"><h1>BudgetBrotha</h1></header>
-  <nav class="tabs">
+  <nav class="tabs" aria-label="Main">
     <a href="index.html">Home</a>
     <a href="accounts.html">Accounts</a>
     <a href="transactions.html">Transactions</a>
