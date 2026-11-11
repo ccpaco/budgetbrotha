@@ -100,7 +100,11 @@ $("#export-data").addEventListener("click", async () => {
     bills: await db.bills.toArray(),
   };
   const url = URL.createObjectURL(new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" }));
-  const link = el("a", { href: url, download: `budgetbrotha-backup-${new Date().toLocaleDateString("en-CA")}.json` });
+  const link = el("a", { href: url, download: `budgetbrotha-backup-${new Date().toLocaleDateString("en-CA")}.json`, hidden: true });
+  // Some browsers only start the download for an anchor that is in the document, and they start it
+  // asynchronously, so the blob URL has to outlive the click.
+  document.body.append(link);
   link.click();
-  URL.revokeObjectURL(url);
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
 });
