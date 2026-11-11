@@ -42,19 +42,32 @@ self.addEventListener("activate", (event) => {
   );
 });
 
+// A slow or flaky connection (not just no connection) shouldn't hold the app up: when a cached copy
+// exists, the network gets this long before the cached copy is used instead.
+const NETWORK_TIMEOUT_MS = 4000;
+
+async function networkFirst(request) {
+  const cached = await caches.match(request, { ignoreSearch: true });
+  const controller = cached ? new AbortController() : null;
+  const timer = controller && setTimeout(() => controller.abort(), NETWORK_TIMEOUT_MS);
+  try {
+    const response = await fetch(request, controller ? { signal: controller.signal } : undefined);
+    if (response.ok) {
+      const copy = response.clone();
+      caches.open(CACHE).then((cache) => cache.put(request, copy));
+    }
+    return response;
+  } catch (error) {
+    if (cached) return cached;
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 self.addEventListener("fetch", (event) => {
   const request = event.request;
   if (request.method !== "GET" || new URL(request.url).origin !== self.location.origin) return;
 
-  event.respondWith(
-    fetch(request)
-      .then((response) => {
-        if (response.ok) {
-          const copy = response.clone();
-          caches.open(CACHE).then((cache) => cache.put(request, copy));
-        }
-        return response;
-      })
-      .catch(() => caches.match(request, { ignoreSearch: true })),
-  );
+  event.respondWith(networkFirst(request));
 });
