@@ -2,6 +2,15 @@
 
 const MIN_DISTANCE = 60; // px the finger must travel horizontally
 const DIRECTION_RATIO = 2; // ...and it must be this much more horizontal than vertical
+const EDGE_GUARD = 24; // px: swipes starting this close to a screen edge belong to the system back/forward gesture
+
+// Which tab a finger movement asks for: 1 for the next tab (swipe left), -1 for the previous one
+// (swipe right), 0 when it wasn't a deliberate horizontal swipe.
+export function swipeStep(dx: number, dy: number, startX: number, viewportWidth: number): -1 | 0 | 1 {
+  if (startX < EDGE_GUARD || startX > viewportWidth - EDGE_GUARD) return 0;
+  if (Math.abs(dx) < MIN_DISTANCE || Math.abs(dx) < Math.abs(dy) * DIRECTION_RATIO) return 0;
+  return dx < 0 ? 1 : -1;
+}
 
 function scrollsHorizontally(node: Element | null): boolean {
   for (; node && node !== document.body; node = node.parentElement) {
@@ -39,14 +48,13 @@ export function enableSwipeNavigation(): void {
     "touchend",
     (event) => {
       if (!start || hasDraft) return;
-      const dx = event.changedTouches[0].clientX - start.x;
-      const dy = event.changedTouches[0].clientY - start.y;
+      const step = swipeStep(event.changedTouches[0].clientX - start.x, event.changedTouches[0].clientY - start.y, start.x, window.innerWidth);
       start = null;
-      if (Math.abs(dx) < MIN_DISTANCE || Math.abs(dx) < Math.abs(dy) * DIRECTION_RATIO) return;
+      if (step === 0) return;
 
-      // Swiping left reveals the next tab, swiping right the previous one. No wrap-around at the ends.
+      // No wrap-around at the ends.
       const current = tabs.findIndex((a) => a.getAttribute("aria-current") === "page");
-      const next = current < 0 ? undefined : tabs[current + (dx < 0 ? 1 : -1)];
+      const next = current < 0 ? undefined : tabs[current + step];
       if (next) location.href = next.href;
     },
     { passive: true },
