@@ -2,6 +2,7 @@ import Dexie, { type EntityTable } from "dexie";
 import { today, nowStamp } from "./dates.js";
 import { dueTransactions } from "./billing.js";
 import { computeBalances } from "./balances.js";
+import type { BackupData } from "./backup.js";
 
 export { signedAmount } from "./balances.js";
 
@@ -127,4 +128,30 @@ db.on("ready", postDueBills);
 export async function accountBalances(): Promise<Map<string, number>> {
   const [accounts, transactions] = await Promise.all([db.accounts.toArray(), db.transactions.toArray()]);
   return computeBalances(accounts, transactions);
+}
+
+// Every table, read inside one read-only transaction so the backup is a consistent snapshot even if
+// another tab writes (or a bill posts) part way through.
+export async function exportData(): Promise<BackupData> {
+  return db.transaction("r", db.accounts, db.categories, db.transactions, db.bills, async () => {
+    const [accounts, categories, transactions, bills] = await Promise.all([
+      db.accounts.toArray(),
+      db.categories.toArray(),
+      db.transactions.toArray(),
+      db.bills.toArray(),
+    ]);
+    return { accounts, categories, transactions, bills };
+  });
+}
+
+// Restore: swaps every table for the backup's records in one read-write transaction. If anything fails
+// (a quota error, a duplicate key) Dexie aborts the whole transaction, so the existing data is left untouched.
+export async function replaceAllData(data: BackupData): Promise<void> {
+  await db.transaction("rw", db.accounts, db.categories, db.transactions, db.bills, async () => {
+    await Promise.all([db.accounts.clear(), db.categories.clear(), db.transactions.clear(), db.bills.clear()]);
+    await db.accounts.bulkAdd(data.accounts);
+    await db.categories.bulkAdd(data.categories);
+    await db.transactions.bulkAdd(data.transactions);
+    await db.bills.bulkAdd(data.bills);
+  });
 }

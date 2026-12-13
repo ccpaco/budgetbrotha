@@ -60,10 +60,28 @@
       <ul id="spending-summary" class="list"></ul>
     </section>
 
-    <section class="card">
-      <h2>Back up your data</h2>
-      <p class="muted">Your data lives only on this device. Save a copy in case the browser clears it.</p>
-      <button type="button" id="export-data" class="secondary">Export backup (JSON)</button>
+    <section id="backup-card" class="card backup" aria-labelledby="backup-heading">
+      <h2 id="backup-heading">Backup &amp; restore</h2>
+      <p class="muted">Your data lives only on this device. Download a backup now and then and keep the file somewhere safe, in case the browser clears it.</p>
+      <p id="backup-status" class="muted"></p>
+      <p id="backup-reminder" class="backup-reminder" hidden>It's been a while since your last backup. Download one to keep your data safe.</p>
+      <div class="form-actions">
+        <button type="button" id="backup-download">Download backup</button>
+        <button type="button" id="backup-restore" class="secondary">Restore from backup</button>
+      </div>
+      <input type="file" id="backup-file" accept=".json,application/json" hidden>
+      <p id="backup-message" class="form-message" role="status" aria-live="polite"></p>
+      <div id="backup-error" class="form-message error" role="alert"></div>
+
+      <div id="restore-preview" class="restore-preview" tabindex="-1" role="region" aria-labelledby="restore-heading" hidden>
+        <h3 id="restore-heading">Restore this backup?</h3>
+        <p id="restore-summary"></p>
+        <p class="restore-warning"><strong>This replaces all data on this device.</strong> Your current accounts, categories, transactions and bills are deleted and swapped for the ones in this file. A copy of your current data is downloaded first.</p>
+        <div class="form-actions">
+          <button type="button" id="restore-confirm" class="danger">Replace my data</button>
+          <button type="button" id="restore-cancel" class="secondary">Cancel</button>
+        </div>
+      </div>
     </section>
   </main>
 </body>

@@ -384,6 +384,17 @@ button.link.danger {
   color: var(--negative);
 }
 
+/* For actions that destroy data. --surface keeps the text readable on the red in both light and dark themes. */
+button.danger:not(.link) {
+  color: var(--surface);
+  background: var(--negative);
+}
+
+button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
 .form-message {
   margin: 0;
   font-size: 0.875rem;
@@ -490,6 +501,47 @@ button.link.danger {
 .empty {
   color: var(--muted);
   padding: 8px 0;
+}
+
+/* Backup & restore card on Home. */
+
+.backup {
+  display: grid;
+  gap: 12px;
+}
+
+.backup > h2,
+.backup p {
+  margin: 0;
+}
+
+.backup-reminder {
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.backup-errors {
+  margin: 4px 0 0;
+  padding-left: 20px;
+  overflow-wrap: anywhere;
+}
+
+.restore-preview {
+  display: grid;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--negative);
+  border-radius: 8px;
+}
+
+.restore-preview h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.restore-warning {
+  color: var(--negative);
+  font-size: 0.875rem;
 }
 
 /* Text for screen readers only. */

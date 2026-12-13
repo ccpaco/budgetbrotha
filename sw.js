@@ -1,6 +1,6 @@
 // Network-first service worker: always tries for fresh files, falls back to the cache when offline.
 // Bump CACHE when the file list changes.
-const CACHE = "budgetbrotha-v8";
+const CACHE = "budgetbrotha-v9";
 
 const APP_SHELL = [
   "./",
@@ -16,6 +16,7 @@ const APP_SHELL = [
   "vendor/dexie.mjs",
   "js/db.js",
   "js/backup.js",
+  "js/backupPanel.js",
   "js/balances.js",
   "js/billing.js",
   "js/payments.js",

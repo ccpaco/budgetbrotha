@@ -38,6 +38,16 @@ Reload the browser after saving a file. The service worker is network-first, so 
 - **Categories and subcategories.** Purchase categories have two levels: a parent (Food) and subcategories under it (Groceries, Dining Out). Each subcategory has a budget type: Need, Want or Investment. On Transactions you pick the parent first, then optionally a subcategory filtered by it; a transaction stores the most specific one chosen. Home's spending summary rolls subcategories up into their parent. Income categories stay flat. Categories you made before this change appear as top-level categories, so nothing needs migrating (`src/categoryTree.ts`).
 - **Collapsible cards.** Tap a card heading to fold it up; the state is remembered per page.
 
+## Backup and restore
+
+Everything lives in this browser's IndexedDB, which is gone if site data is cleared or the app is uninstalled. The **Backup & restore** card on Home handles this:
+
+- **Download backup** saves every account, category, transaction and bill as one JSON file (`budgetbrotha-backup-YYYY-MM-DD.json`). Each export is checked against the restore validator, and you're warned if it wouldn't restore. The card shows when you last backed up and reminds you after 30 days.
+- **Restore from backup** reads a file you pick, validates it (`src/backup.ts`, covered by `npm test`), and shows a preview with the export date and record counts. Restoring **replaces all data on this device**; nothing is merged. Before replacing anything, a safety copy of your current data is downloaded (`budgetbrotha-before-restore-YYYY-MM-DD.json`), and the write is a single transaction, so a failed restore leaves your data as it was.
+- The backup file is **not encrypted**. It holds your personal financial data in plain text, so keep it somewhere private.
+
+Restore treats the file as untrusted input; the security checklist is in `features/backup-restore-plan.md`.
+
 ## Monthly bills
 
 A bill is a rule (`bills` table) that posts an ordinary transaction each month. Create one on the Bills tab, or tick "Repeats monthly" when adding a transaction. Whenever the app opens, `postDueBills()` in `src/db.ts` records every month that has come due, catching up missed months. Posted transactions have ids like `<billId>:YYYY-MM`, so a month is never recorded twice. Editing a posted transaction changes only that month; editing the bill changes future months.

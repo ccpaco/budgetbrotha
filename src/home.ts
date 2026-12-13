@@ -1,6 +1,7 @@
 import { db, accountBalances, type Account } from "./db.js";
 import { addMonths, dueDate } from "./dates.js";
 import { categoryIndex, parentOf } from "./categoryTree.js";
+import { initBackupPanel } from "./backupPanel.js";
 import { $, el, initPage, formatMoney, formatBalance, formatDate, onPrivacyChange } from "./ui.js";
 
 initPage();
@@ -101,23 +102,4 @@ async function render(): Promise<void> {
 
 onPrivacyChange(drawBalances);
 render();
-
-// Browsers can evict site data, so offer a JSON copy of everything the user has entered.
-$("#export-data").addEventListener("click", async () => {
-  const backup = {
-    app: "BudgetBrotha",
-    exportedAt: new Date().toISOString(),
-    accounts: await db.accounts.toArray(),
-    categories: await db.categories.toArray(),
-    transactions: await db.transactions.toArray(),
-    bills: await db.bills.toArray(),
-  };
-  const url = URL.createObjectURL(new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" }));
-  const link = el("a", { href: url, download: `budgetbrotha-backup-${new Date().toLocaleDateString("en-CA")}.json`, hidden: true });
-  // Some browsers only start the download for an anchor that is in the document, and they start it
-  // asynchronously, so the blob URL has to outlive the click.
-  document.body.append(link);
-  link.click();
-  link.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
-});
+initBackupPanel();

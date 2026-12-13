@@ -1,4 +1,5 @@
 import { db, newId, signedAmount, postDueBills, type TxType, type TransactionType } from "./db.js";
+import { NAME_MAX } from "./backup.js";
 import { today, nowStamp, monthOf, addMonths } from "./dates.js";
 import { fillAccountOptions, fillParentOptions, fillSubOptions } from "./pickers.js";
 import { categoryIndex, categoryPath, splitSelection } from "./categoryTree.js";
@@ -81,6 +82,8 @@ form.addEventListener("submit", async (event) => {
   if (transfer && !toAccountId) return setMessage("Pick the account to transfer to.");
   if (transfer && toAccountId === accountId) return setMessage("Pick two different accounts.");
   if (repeats && !description) return setMessage("Monthly bills need a description, e.g. Mortgage.");
+  // The description becomes the bill's name, which is held to the shorter name limit so a backup restores.
+  if (repeats && description.length > NAME_MAX) return setMessage(`Monthly bill descriptions can be up to ${NAME_MAX} characters.`);
 
   const record = { date, type, amount, accountId, toAccountId, categoryId, description };
   if (editingId) {
