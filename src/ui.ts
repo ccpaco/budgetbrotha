@@ -252,6 +252,20 @@ export function initPage(): void {
   }
 
   if ("serviceWorker" in navigator) {
-    navigator.serviceWorker.register("sw.js").catch((err) => console.warn("Service worker failed to register", err));
+    navigator.serviceWorker.register(serviceWorkerUrl()).catch((err) => console.warn("Service worker failed to register", err));
   }
+}
+
+// The Content Security Policy enforces Trusted Types, so the service worker URL has to come from a policy. The
+// policy only ever allows this one file; browsers without Trusted Types just get the plain string.
+function serviceWorkerUrl(): string {
+  const tt = (window as unknown as { trustedTypes?: { createPolicy(name: string, rules: { createScriptURL(url: string): string }): { createScriptURL(url: string): string } } }).trustedTypes;
+  if (!tt) return "sw.js";
+  const policy = tt.createPolicy("budgetbrotha", {
+    createScriptURL: (url) => {
+      if (url !== "sw.js") throw new TypeError("Blocked script URL");
+      return url;
+    },
+  });
+  return policy.createScriptURL("sw.js");
 }

@@ -3,6 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import crypto from "node:crypto";
 
 const root = new URL("../", import.meta.url);
 const read = (path) => fs.readFileSync(new URL(path, root), "utf8");
@@ -48,4 +49,47 @@ test("every page's nav lists the same five tabs", () => {
   const nav = (html) => [...html.matchAll(/<nav class="tabs"[\s\S]*?<\/nav>/g)][0][0].replace(/\s+/g, " ");
   const first = nav(read(pages[0]));
   for (const page of pages) assert.equal(nav(read(page)), first, `${page}: nav differs from ${pages[0]}`);
+});
+
+// Security: the Content Security Policy and the rules that keep imported or typed text from ever running as code.
+test("every page sets a strict Content Security Policy before any script", () => {
+  for (const page of pages) {
+    const html = read(page);
+    const meta = html.match(/<meta http-equiv="Content-Security-Policy" content="([^"]+)">/);
+    assert.ok(meta, `${page}: missing CSP meta tag`);
+    const csp = meta[1];
+    assert.ok(html.indexOf(meta[0]) < html.indexOf("<script"), `${page}: CSP must come before the first script`);
+    for (const directive of ["default-src 'self'", "object-src 'none'", "base-uri 'none'", "form-action 'none'", "require-trusted-types-for 'script'"]) {
+      assert.ok(csp.includes(directive), `${page}: CSP is missing ${directive}`);
+    }
+    assert.doesNotMatch(csp, /unsafe-inline|unsafe-eval|unsafe-hashes|\*|blob:/, `${page}: CSP must not loosen script or style rules`);
+    // data: is allowed for images only (the nav icons are inline SVGs in styles.css); never for scripts or styles.
+    for (const directive of csp.split(";").map((d) => d.trim()).filter((d) => d.includes("data:"))) {
+      assert.match(directive, /^img-src /, `${page}: data: is only allowed in img-src`);
+    }
+
+    // The only inline script allowed is the import map, and its hash must be the one the policy lists.
+    const inline = [...html.matchAll(/<script(?![^>]*\ssrc=)[^>]*>([\s\S]*?)<\/script>/g)];
+    assert.equal(inline.length, 1, `${page}: only the import map may be an inline script`);
+    assert.match(inline[0][0], /<script type="importmap">/, `${page}: the inline script must be the import map`);
+    const hash = crypto.createHash("sha256").update(inline[0][1]).digest("base64");
+    assert.ok(csp.includes(`'sha256-${hash}'`), `${page}: CSP hash doesn't match the import map`);
+  }
+});
+
+test("pages have no inline event handlers, inline styles or javascript: URLs", () => {
+  for (const page of pages) {
+    const html = read(page);
+    assert.doesNotMatch(html, /\son[a-z]+\s*=/i, `${page}: inline event handler`);
+    assert.doesNotMatch(html, /\sstyle\s*=/i, `${page}: inline style attribute`);
+    assert.doesNotMatch(html, /javascript:/i, `${page}: javascript: URL`);
+  }
+});
+
+test("source never uses HTML-string or code-string sinks", () => {
+  const banned = /\.innerHTML\b|\.outerHTML\b|insertAdjacentHTML|document\.write|\beval\s*\(|new Function\b|setTimeout\(\s*["'`]|setInterval\(\s*["'`]/;
+  for (const name of fs.readdirSync(new URL("src/", root))) {
+    const source = read(`src/${name}`).replace(/\/\/.*$/gm, "");
+    assert.doesNotMatch(source, banned, `src/${name} uses a banned sink`);
+  }
 });
