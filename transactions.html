@@ -54,9 +54,14 @@
             <select name="toAccountId"></select>
           </label>
         </div>
-        <label id="category-row">Category
-          <select name="categoryId"></select>
-        </label>
+        <div id="category-row" class="form-grid">
+          <label>Category
+            <select name="categoryId"></select>
+          </label>
+          <label id="subcategory-row" hidden>Subcategory
+            <select name="subcategoryId"></select>
+          </label>
+        </div>
         <label>Description
           <input name="description" autocomplete="off" placeholder="e.g. Costco">
         </label>

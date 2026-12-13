@@ -1,5 +1,6 @@
 import { db, accountBalances, type Account } from "./db.js";
 import { addMonths, dueDate } from "./dates.js";
+import { categoryIndex, parentOf } from "./categoryTree.js";
 import { $, el, initPage, formatMoney, formatBalance, formatDate, onPrivacyChange } from "./ui.js";
 
 initPage();
@@ -73,11 +74,12 @@ async function render(): Promise<void> {
   $("#month-income").textContent = formatMoney(income);
   $("#month-spent").textContent = formatMoney(spent);
 
-  const categoryNames = new Map(categories.map((c) => [c.id, c.name]));
+  // Spending rolls up to the parent category, so subcategories don't scatter the summary.
+  const categoryIds = categoryIndex(categories);
   const byCategory = new Map<string, number>();
   for (const t of monthTx) {
     if (t.type !== "expense") continue;
-    const name = (t.categoryId && categoryNames.get(t.categoryId)) || "Uncategorized";
+    const name = parentOf(categoryIds, t.categoryId)?.name ?? "Uncategorized";
     byCategory.set(name, (byCategory.get(name) ?? 0) + t.amount);
   }
   const spending = [...byCategory].sort((a, b) => b[1] - a[1]);

@@ -1,6 +1,8 @@
 import { db, newId, signedAmount, postDueBills, type TxType, type TransactionType } from "./db.js";
 import { today, nowStamp, monthOf, addMonths } from "./dates.js";
-import { fillAccountOptions, fillCategoryOptions } from "./pickers.js";
+import { fillAccountOptions, fillParentOptions, fillSubOptions } from "./pickers.js";
+import { categoryIndex, categoryPath, splitSelection } from "./categoryTree.js";
+import type { Category } from "./db.js";
 import { $, el, field, initPage, formatMoney, formatDate, parseMoney, centsToInput, setMessage, showUndoToast, scrollToForm, rowAction } from "./ui.js";
 
 initPage();
@@ -9,6 +11,8 @@ const form = $<HTMLFormElement>("#transaction-form");
 const list = $<HTMLUListElement>("#transaction-list");
 const accountSelect = field<HTMLSelectElement>(form, "accountId");
 const categorySelect = field<HTMLSelectElement>(form, "categoryId");
+const subcategorySelect = field<HTMLSelectElement>(form, "subcategoryId");
+const subcategoryRow = $("#subcategory-row");
 const toAccountSelect = field<HTMLSelectElement>(form, "toAccountId");
 const typeSelect = field<HTMLSelectElement>(form, "type");
 const toAccountRow = $("#to-account-row");
@@ -27,6 +31,20 @@ function ensureDifferentToAccount(): void {
   if (other) toAccountSelect.value = other.value;
 }
 
+// The category selects: parents of the chosen type first, then the subcategories of the chosen parent.
+let categories: Category[] = [];
+
+function syncSubcategories(): void {
+  subcategoryRow.hidden = !fillSubOptions(subcategorySelect, categories, categorySelect.value);
+}
+
+categorySelect.addEventListener("change", syncSubcategories);
+
+async function fillCategories(type: TxType): Promise<void> {
+  categories = await fillParentOptions(categorySelect, type);
+  syncSubcategories();
+}
+
 // Transfers pick two accounts and have no category; everything else is the other way around.
 function syncTypeFields(): void {
   const type = typeSelect.value as TransactionType;
@@ -35,7 +53,7 @@ function syncTypeFields(): void {
   categoryRow.hidden = transfer;
   accountLabel.textContent = transfer ? "From account" : "Account";
   if (transfer) ensureDifferentToAccount();
-  else fillCategoryOptions(categorySelect, type);
+  else void fillCategories(type as TxType);
   // Monthly bills are expenses only; recurring income isn't supported yet.
   repeatRow.hidden = editingId !== null || type !== "expense";
 }
@@ -52,7 +70,8 @@ form.addEventListener("submit", async (event) => {
   const accountId = String(data.get("accountId") ?? "");
   const transfer = type === "transfer";
   const toAccountId = transfer ? String(data.get("toAccountId") ?? "") : undefined;
-  const categoryId = transfer ? undefined : String(data.get("categoryId") ?? "") || undefined;
+  // The subcategory, when one is chosen, is the more specific category to record.
+  const categoryId = transfer ? undefined : String(data.get("subcategoryId") ?? "") || String(data.get("categoryId") ?? "") || undefined;
   const description = String(data.get("description") ?? "").trim();
   const repeats = !editingId && type === "expense" && data.get("repeats") === "on";
 
@@ -112,12 +131,15 @@ list.addEventListener("click", async (event) => {
     field(form, "date").value = t.date;
     typeSelect.value = t.type;
     syncTypeFields();
-    if (t.type !== "transfer") await fillCategoryOptions(categorySelect, t.type);
+    if (t.type !== "transfer") await fillCategories(t.type);
     field(form, "amount").value = centsToInput(t.amount);
     accountSelect.value = t.accountId;
     toAccountSelect.value = t.toAccountId ?? "";
     ensureDifferentToAccount();
-    categorySelect.value = t.categoryId ?? "";
+    const selection = splitSelection(categoryIndex(categories), t.categoryId);
+    categorySelect.value = selection.parentId;
+    syncSubcategories();
+    subcategorySelect.value = selection.subId;
     field(form, "description").value = t.description;
     billNote.hidden = !(t.billId && (await db.bills.get(t.billId)));
     submitButton.textContent = "Save changes";
@@ -156,14 +178,14 @@ async function fillAccounts(): Promise<void> {
 }
 
 async function render(): Promise<void> {
-  const [transactions, accounts, categories, bills] = await Promise.all([
+  const [transactions, accounts, allCategories, bills] = await Promise.all([
     db.transactions.orderBy("date").reverse().toArray(),
     db.accounts.toArray(),
     db.categories.toArray(),
     db.bills.toArray(),
   ]);
   const accountNames = new Map(accounts.map((a) => [a.id, a.name]));
-  const categoryNames = new Map(categories.map((c) => [c.id, c.name]));
+  const categoryNames = categoryIndex(allCategories);
   const billIds = new Set(bills.map((b) => b.id));
 
   if (transactions.length === 0) {
@@ -176,7 +198,7 @@ async function render(): Promise<void> {
     ...transactions.slice(0, visible).map((t) => {
       const transfer = t.type === "transfer";
       const amount = signedAmount(t);
-      const category = t.categoryId ? categoryNames.get(t.categoryId) : undefined;
+      const category = categoryPath(categoryNames, t.categoryId);
       const title = t.description || (transfer ? "Transfer" : category) || (t.type === "income" ? "Income" : "Expense");
       return el(
         "li",

@@ -477,6 +477,16 @@ button.link.danger {
   width: 100%;
 }
 
+/* Subcategories sit indented under their parent. */
+.row.sub {
+  padding-left: 28px;
+}
+
+.row-main .tag.bucket {
+  margin-left: 0;
+  justify-self: start;
+}
+
 .empty {
   color: var(--muted);
   padding: 8px 0;

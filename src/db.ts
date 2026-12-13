@@ -7,6 +7,8 @@ export { signedAmount } from "./balances.js";
 
 export type AccountType = "checking" | "savings" | "credit" | "cash";
 export type TxType = "expense" | "income";
+// How essential a subcategory's spending is.
+export type Bucket = "need" | "want" | "investment";
 // Transactions can also move money between two accounts. Categories and bills only use TxType.
 export type TransactionType = TxType | "transfer";
 
@@ -28,6 +30,8 @@ export interface Category {
   id: string;
   name: string;
   kind: TxType;
+  parentId?: string; // set on a subcategory; expense categories only, and only one level deep
+  bucket?: Bucket; // set on every subcategory
 }
 
 export interface Transaction {
@@ -77,17 +81,22 @@ db.version(2).stores({
 });
 
 db.on("populate", (tx) => {
-  const defaults: [string, TxType][] = [
-    ["Groceries", "expense"],
-    ["Dining Out", "expense"],
-    ["Housing", "expense"],
-    ["Utilities", "expense"],
-    ["Transportation", "expense"],
-    ["Entertainment", "expense"],
-    ["Paycheck", "income"],
-    ["Other Income", "income"],
+  // Expense parents with their subcategories, then flat income categories.
+  const expenses: [string, [string, Bucket][]][] = [
+    ["Food", [["Groceries", "need"], ["Dining Out", "want"]]],
+    ["Housing", [["Rent or Mortgage", "need"], ["Utilities", "need"]]],
+    ["Transportation", [["Fuel", "need"], ["Maintenance", "need"]]],
+    ["Entertainment", [["Streaming", "want"], ["Events", "want"]]],
+    ["Savings & Investing", [["Retirement", "investment"], ["Brokerage", "investment"]]],
   ];
-  tx.table("categories").bulkAdd(defaults.map(([name, kind]) => ({ id: newId(), name, kind })));
+  const categories: Category[] = [];
+  for (const [parent, subs] of expenses) {
+    const parentId = newId();
+    categories.push({ id: parentId, name: parent, kind: "expense" });
+    for (const [name, bucket] of subs) categories.push({ id: newId(), name, kind: "expense", parentId, bucket });
+  }
+  for (const name of ["Paycheck", "Other Income"]) categories.push({ id: newId(), name, kind: "income" });
+  tx.table("categories").bulkAdd(categories);
 });
 
 export const newId = () => crypto.randomUUID();

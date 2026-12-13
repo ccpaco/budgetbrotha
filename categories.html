@@ -28,7 +28,7 @@
 
   <main>
     <section class="card">
-      <h2>Spending categories</h2>
+      <h2>Categories</h2>
       <form id="category-form" class="form" novalidate>
         <div class="form-grid">
           <label>Name
@@ -40,7 +40,19 @@
               <option value="income">Income</option>
             </select>
           </label>
+          <label id="parent-row">Parent category
+            <select name="parentId"></select>
+          </label>
+          <label id="bucket-row" hidden>Budget type
+            <select name="bucket">
+              <option value="">Choose one</option>
+              <option value="need">Need</option>
+              <option value="want">Want</option>
+              <option value="investment">Investment</option>
+            </select>
+          </label>
         </div>
+        <small class="muted">Leave the parent empty for a top-level category. Pick a parent to make this a subcategory, which also gets a budget type.</small>
         <p id="form-message" class="form-message" role="alert"></p>
         <div class="form-actions">
           <button id="submit-button" type="submit">Add category</button>
