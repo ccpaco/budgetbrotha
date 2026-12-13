@@ -57,6 +57,36 @@
       <h2>Your accounts</h2>
       <ul id="account-list" class="list"></ul>
     </section>
+
+    <section class="card" data-collapsible>
+      <h2>Credit cards <span id="cards-total" class="muted"></span></h2>
+      <ul id="card-list" class="list"></ul>
+    </section>
+
+    <section id="pay-card" class="card" hidden>
+      <h2>Pay a credit card</h2>
+      <form id="pay-form" class="form" novalidate>
+        <div class="form-grid">
+          <label>Credit card
+            <select name="cardId"></select>
+          </label>
+          <label>Pay from
+            <select name="fromAccountId"></select>
+          </label>
+          <label>Amount
+            <input name="amount" inputmode="decimal" placeholder="0.00" required>
+          </label>
+          <label>Date
+            <input name="date" type="date" required>
+          </label>
+        </div>
+        <p id="pay-message" class="form-message" role="alert"></p>
+        <div class="form-actions">
+          <button type="submit">Pay card</button>
+          <button id="pay-cancel" type="button" class="secondary">Cancel</button>
+        </div>
+      </form>
+    </section>
   </main>
 </body>
 </html>

@@ -132,8 +132,9 @@ export function scrollToForm(form: HTMLElement): void {
   form.scrollIntoView({ behavior: reduce ? "auto" : "smooth" });
 }
 
-export function setMessage(text: string, kind: "error" | "info" = "error"): void {
-  const box = $("#form-message");
+// Writes into a form's message line; pages with a second form pass that form's message id.
+export function setMessage(text: string, kind: "error" | "info" = "error", boxId = "form-message"): void {
+  const box = $(`#${boxId}`);
   box.textContent = text;
   box.className = `form-message ${text ? kind : ""}`;
 }

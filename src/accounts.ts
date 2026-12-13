@@ -1,6 +1,7 @@
 import { db, newId, accountBalances, type Account, type AccountType } from "./db.js";
-import { nowStamp } from "./dates.js";
-import { $, el, field, initPage, formatBalance, isPrivate, onPrivacyChange, parseMoney, centsToInput, setMessage, showUndoToast, scrollToForm, rowAction } from "./ui.js";
+import { today, nowStamp } from "./dates.js";
+import { amountOwed, cardPayment } from "./payments.js";
+import { $, el, field, initPage, formatBalance, formatMoney, isPrivate, onPrivacyChange, parseMoney, centsToInput, setMessage, showUndoToast, scrollToForm, rowAction } from "./ui.js";
 
 initPage();
 
@@ -13,6 +14,9 @@ const TYPE_LABELS: Record<AccountType, string> = {
 
 const form = $<HTMLFormElement>("#account-form");
 const list = $<HTMLUListElement>("#account-list");
+const cardList = $<HTMLUListElement>("#card-list");
+const payCard = $("#pay-card");
+const payForm = $<HTMLFormElement>("#pay-form");
 const submitButton = $<HTMLButtonElement>("#submit-button");
 const cancelButton = $<HTMLButtonElement>("#cancel-button");
 let editingId: string | null = null;
@@ -60,10 +64,14 @@ field<HTMLSelectElement>(form, "type").addEventListener("change", (event) => {
   if ((event.target as HTMLSelectElement).value === "credit" && !balanceMasked && balance.value.trim() === "") balance.value = "0.00";
 });
 
-list.addEventListener("click", async (event) => {
+for (const rows of [list, cardList]) rows.addEventListener("click", onRowAction);
+
+async function onRowAction(event: Event): Promise<void> {
   const button = (event.target as Element).closest<HTMLButtonElement>("button[data-action]");
   if (!button) return;
   const id = button.dataset.id!;
+
+  if (button.dataset.action === "pay") openPayForm(id);
 
   if (button.dataset.action === "edit") {
     const account = await db.accounts.get(id);
@@ -82,9 +90,9 @@ list.addEventListener("click", async (event) => {
     const used =
       (await db.transactions.where("accountId").equals(id).count()) +
       (await db.transactions.filter((t) => t.toAccountId === id).count());
-    if (used > 0) return setMessage(`This account has ${used} transaction(s). Delete or move them first.`);
+    if (used > 0) return void setMessage(`This account has ${used} transaction(s). Delete or move them first.`);
     const bills = await db.bills.where("accountId").equals(id).count();
-    if (bills > 0) return setMessage(`This account has ${bills} monthly bill(s). Delete or move them on the Bills tab first.`);
+    if (bills > 0) return void setMessage(`This account has ${bills} monthly bill(s). Delete or move them on the Bills tab first.`);
     const account = await db.accounts.get(id);
     if (!account) return;
     await db.accounts.delete(id);
@@ -95,6 +103,65 @@ list.addEventListener("click", async (event) => {
       await render();
     });
   }
+}
+
+// Paying a card is a transfer from another account, so the form lists every non-credit account to pay from.
+function openPayForm(cardId: string): void {
+  const cards = accounts.filter((a) => a.type === "credit");
+  const sources = accounts.filter((a) => a.type !== "credit");
+  const cardSelect = field<HTMLSelectElement>(payForm, "cardId");
+  const fromSelect = field<HTMLSelectElement>(payForm, "fromAccountId");
+  cardSelect.replaceChildren(...cards.map((a) => el("option", { value: a.id }, a.name)));
+  fromSelect.replaceChildren(
+    ...sources.map((a) => el("option", { value: a.id }, `${a.name} (${formatBalance(balances.get(a.id) ?? a.openingBalance)})`)),
+  );
+  cardSelect.value = cardId;
+  field(payForm, "date").value = today();
+  // Default to paying off the whole balance, unless balances are hidden: that would reveal it.
+  const owed = amountOwed(balances.get(cardId) ?? 0);
+  field(payForm, "amount").value = owed > 0 && !isPrivate() ? centsToInput(owed) : "";
+  setMessage(sources.length === 0 ? "Add a checking, savings or cash account to pay from." : "", "error", "pay-message");
+  payCard.hidden = false;
+  scrollToForm(payCard);
+}
+
+function closePayForm(): void {
+  payCard.hidden = true;
+  payForm.reset();
+  setMessage("", "error", "pay-message");
+}
+
+// Switching the card re-suggests its balance as the amount.
+field<HTMLSelectElement>(payForm, "cardId").addEventListener("change", (event) => {
+  const owed = amountOwed(balances.get((event.target as HTMLSelectElement).value) ?? 0);
+  field(payForm, "amount").value = owed > 0 && !isPrivate() ? centsToInput(owed) : "";
+});
+
+$("#pay-cancel").addEventListener("click", closePayForm);
+
+payForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const data = new FormData(payForm);
+  const cardId = String(data.get("cardId") ?? "");
+  const fromAccountId = String(data.get("fromAccountId") ?? "");
+  const amount = parseMoney(String(data.get("amount") ?? ""));
+  const date = String(data.get("date") ?? "");
+  const card = accounts.find((a) => a.id === cardId);
+
+  if (!card) return void setMessage("Pick the credit card to pay.", "error", "pay-message");
+  if (!fromAccountId) return void setMessage("Pick an account to pay from.", "error", "pay-message");
+  if (fromAccountId === cardId) return void setMessage("Pick a different account to pay from.", "error", "pay-message");
+  if (amount === null || amount <= 0) return void setMessage("Amount must be a positive number like 250.00.", "error", "pay-message");
+  if (!date) return void setMessage("Pick a date.", "error", "pay-message");
+
+  const payment = cardPayment({ id: newId(), date, fromAccountId, cardId, cardName: card.name, amount, createdAt: nowStamp() });
+  await db.transactions.add(payment);
+  closePayForm();
+  await render();
+  showUndoToast(`Paid ${isPrivate() ? "the card" : formatMoney(amount)} to "${card.name}"`, async () => {
+    await db.transactions.delete(payment.id);
+    await render();
+  });
 });
 
 function resetForm(): void {
@@ -116,30 +183,38 @@ async function render(): Promise<void> {
   drawList();
 }
 
+function accountRow(account: Account): HTMLLIElement {
+  const balance = balances.get(account.id) ?? account.openingBalance;
+  const isCard = account.type === "credit";
+  return el(
+    "li",
+    { className: "row" },
+    el("div", { className: "row-actions" },
+      ...(isCard ? [rowAction("pay", account.id, "Pay", "Pay", account.name)] : []),
+      rowAction("edit", account.id, "Edit", "✎", account.name),
+      rowAction("delete", account.id, "Delete", "✕", account.name, true),
+    ),
+    el("div", { className: "row-main" },
+      el("strong", {}, account.name),
+      el("span", { className: "muted" }, isCard ? (amountOwed(balance) > 0 ? "Balance owed" : "Nothing owed") : TYPE_LABELS[account.type]),
+    ),
+    el("span", { className: `amount ${balance < 0 ? "negative" : ""}` }, formatBalance(balance)),
+  );
+}
+
 function drawList(): void {
-  if (accounts.length === 0) {
-    list.replaceChildren(el("li", { className: "empty" }, "No accounts yet. Add your first one above."));
-    return;
-  }
+  const cards = accounts.filter((a) => a.type === "credit");
+  const others = accounts.filter((a) => a.type !== "credit");
 
   list.replaceChildren(
-    ...accounts.map((account) => {
-      const balance = balances.get(account.id) ?? account.openingBalance;
-      return el(
-        "li",
-        { className: "row" },
-        el("div", { className: "row-actions" },
-          rowAction("edit", account.id, "Edit", "✎", account.name),
-          rowAction("delete", account.id, "Delete", "✕", account.name, true),
-        ),
-        el("div", { className: "row-main" },
-          el("strong", {}, account.name),
-          el("span", { className: "muted" }, TYPE_LABELS[account.type]),
-        ),
-        el("span", { className: `amount ${balance < 0 ? "negative" : ""}` }, formatBalance(balance)),
-      );
-    }),
+    ...(others.length ? others.map(accountRow) : [el("li", { className: "empty" }, "No accounts yet. Add your first one above.")]),
   );
+  cardList.replaceChildren(
+    ...(cards.length ? cards.map(accountRow) : [el("li", { className: "empty" }, "No credit cards yet. Add one above with the type Credit card.")]),
+  );
+
+  const owed = cards.reduce((sum, a) => sum + amountOwed(balances.get(a.id) ?? a.openingBalance), 0);
+  $("#cards-total").textContent = owed > 0 ? `· ${formatBalance(owed)} owed` : "";
 }
 
 onPrivacyChange(async () => {
