@@ -93,3 +93,14 @@ test("source never uses HTML-string or code-string sinks", () => {
     assert.doesNotMatch(source, banned, `src/${name} uses a banned sink`);
   }
 });
+
+test("source files contain no invisible bidi or zero-width characters (Trojan Source)", () => {
+  const invisible = /[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/;
+  const files = [
+    ...fs.readdirSync(new URL("src/", root)).map((name) => `src/${name}`),
+    ...fs.readdirSync(new URL("tests/", root)).map((name) => `tests/${name}`),
+    ...pages,
+    "sw.js",
+  ];
+  for (const file of files) assert.doesNotMatch(read(file), invisible, `${file} contains an invisible character; write it as a \\u escape`);
+});

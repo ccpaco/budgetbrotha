@@ -5,7 +5,7 @@ All data lives in IndexedDB, which is wiped if the user clears site data, uninst
 
 ## High-Level Architecture Decisions
 - **Keep IndexedDB/Dexie as the live database.** Add JSON export and import of every table instead of moving to a different store.
-- **One versioned file format.** The file is `{ app: "BudgetBrotha", format, exportedAt, data: { accounts, categories, transactions, bills } }`. `format` lets old backups be upgraded on import.
+- **One versioned file format.** The file is `{ app: "BudgetBrotha", format, exportedAt, data: { accounts, categories, transactions, bills } }`. `format` lets old backups be upgraded on import. Files from the earlier Home "Export backup" button (tables at the top level, no `format`) are read as format 0 and upgraded.
 - **Restore replaces everything rather than merging.** Merging raises conflict questions (which copy of an edited record wins) that a personal backup doesn't need.
 - **Validation is a pure, Dexie-free module (`src/backup.ts`).** It is covered by `npm test` with hostile sample files. It returns either brand-new, allowlisted objects or a list of errors.
 - **The write is one all-or-nothing Dexie transaction.** It clears the tables then bulk-adds, so a failed restore rolls back and leaves the existing data untouched.
@@ -16,7 +16,7 @@ All data lives in IndexedDB, which is wiped if the user clears site data, uninst
 - **UI lives in a "Backup & restore" card on Home.** It has Download, Restore (pick a file, preview, then confirm) and a last-backup reminder.
 
 ## Security Measures (the checklist this feature must meet)
-1. **Before reading:** reject files over 10 MB or empty files using `file.size`. The file name, `accept` and `file.type` are treated as hints only.
+1. **Before reading:** reject files over 64 MB (sized for 200,000 transactions as compact JSON) or empty files using `file.size`. The file name, `accept` and `file.type` are treated as hints only.
 2. **Parsing:** only `JSON.parse`, with no `eval`, `Function` or `import()`. Parse errors show a generic message, and errors never echo file contents (they name paths like `transactions[12].amount`).
 3. **Prototype pollution:** reject the keys `__proto__`, `constructor` and `prototype` anywhere in the file. Records are rebuilt field by field and the parsed objects are never spread or `Object.assign`ed. Unknown fields are dropped.
 4. **Types and ranges:**

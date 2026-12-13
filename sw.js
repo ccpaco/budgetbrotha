@@ -15,6 +15,7 @@ const APP_SHELL = [
   "icons/icon-512.png",
   "vendor/dexie.mjs",
   "js/db.js",
+  "js/backup.js",
   "js/balances.js",
   "js/billing.js",
   "js/payments.js",
