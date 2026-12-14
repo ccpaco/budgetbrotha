@@ -236,6 +236,8 @@ function showRestoredMessage(): void {
   }
   if (!message) return;
   showStatus(message);
+  // The card may be folded up; open it so the message can be seen.
+  if (card().classList.contains("collapsed")) card().querySelector<HTMLButtonElement>(".collapse-toggle")?.click();
   scrollToForm(card());
 }
 

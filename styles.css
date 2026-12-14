@@ -515,6 +515,11 @@ button:disabled {
   margin: 0;
 }
 
+/* The card's grid gap already spaces the heading from what follows. */
+.card.backup[data-collapsible] > h2 {
+  margin-bottom: 0;
+}
+
 .backup-reminder {
   font-size: 0.875rem;
   font-weight: 600;
