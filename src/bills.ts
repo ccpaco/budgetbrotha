@@ -1,7 +1,7 @@
 import { db, newId, postDueBills, type Bill, type TxType } from "./db.js";
 import { today, monthOf, addMonths, dueDate, ordinal } from "./dates.js";
 import { fillAccountOptions, fillCategoryOptions } from "./pickers.js";
-import { $, el, field, initPage, formatMoney, formatDate, parseMoney, centsToInput, setMessage, showUndoToast, scrollToForm, rowAction } from "./ui.js";
+import { $, el, field, initPage, formatMoney, formatDate, parseMoney, centsToInput, setMessage, showUndoToast, rowButton, popup } from "./ui.js";
 
 initPage();
 
@@ -10,7 +10,12 @@ const list = $<HTMLUListElement>("#bill-list");
 const accountSelect = field<HTMLSelectElement>(form, "accountId");
 const categorySelect = field<HTMLSelectElement>(form, "categoryId");
 const submitButton = $<HTMLButtonElement>("#submit-button");
-const cancelButton = $<HTMLButtonElement>("#cancel-button");
+const pauseButton = $<HTMLButtonElement>("#pause-button");
+const deleteButton = $<HTMLButtonElement>("#delete-button");
+const addButton = $<HTMLButtonElement>("#add-button");
+const dialogTitle = $("#bill-dialog-title");
+// Adding and editing share one pop-up form; closing it however it closes resets it.
+const billPopup = popup($<HTMLDialogElement>("#bill-dialog"), resetForm);
 let editingId: string | null = null;
 
 form.addEventListener("submit", async (event) => {
@@ -45,58 +50,65 @@ form.addEventListener("submit", async (event) => {
     await db.bills.add({ id: newId(), ...rule, active: true });
   }
   await postDueBills();
-  resetForm();
+  billPopup.close();
   await render();
 });
 
-cancelButton.addEventListener("click", resetForm);
+addButton.addEventListener("click", () => {
+  resetForm();
+  billPopup.open();
+});
 
+// Tapping a bill opens it for editing; Pause/Resume and Delete live in the pop-up.
 list.addEventListener("click", async (event) => {
-  const button = (event.target as Element).closest<HTMLButtonElement>("button[data-action]");
+  const button = (event.target as Element).closest<HTMLButtonElement>("button[data-action=open]");
   if (!button) return;
-  const id = button.dataset.id!;
-  const bill = await db.bills.get(id);
+  const bill = await db.bills.get(button.dataset.id!);
   if (!bill) return;
+  resetForm();
+  editingId = bill.id;
+  field(form, "name").value = bill.name;
+  field(form, "amount").value = centsToInput(bill.amount);
+  field(form, "nextDue").value = nextDueDate(bill);
+  accountSelect.value = bill.accountId;
+  categorySelect.value = bill.categoryId ?? "";
+  dialogTitle.textContent = "Edit bill";
+  submitButton.textContent = "Save changes";
+  pauseButton.textContent = bill.active ? "Pause" : "Resume";
+  pauseButton.hidden = false;
+  deleteButton.hidden = false;
+  setMessage("Changes apply to future months. Already-posted months stay as they are.", "info");
+  billPopup.open();
+});
 
-  switch (button.dataset.action) {
-    case "edit":
-      editingId = id;
-      field(form, "name").value = bill.name;
-      field(form, "amount").value = centsToInput(bill.amount);
-      field(form, "nextDue").value = nextDueDate(bill);
-      accountSelect.value = bill.accountId;
-      categorySelect.value = bill.categoryId ?? "";
-      submitButton.textContent = "Save changes";
-      cancelButton.hidden = false;
-      setMessage("Changes apply to future months. Already-posted months stay as they are.", "info");
-      scrollToForm(form);
-      return;
-
-    case "pause":
-      await db.bills.update(id, { active: false });
-      break;
-
-    case "resume": {
-      // Skip the months it was paused: post from this month onward.
-      const lastMonth = addMonths(monthOf(today()), -1);
-      await db.bills.update(id, {
-        active: true,
-        lastPostedMonth: bill.lastPostedMonth > lastMonth ? bill.lastPostedMonth : lastMonth,
-      });
-      await postDueBills();
-      break;
-    }
-
-    case "delete":
-      await db.bills.delete(id);
-      if (editingId === id) resetForm();
-      showUndoToast(`Deleted "${bill.name}". Transactions it already posted are kept.`, async () => {
-        await db.bills.put(bill);
-        await render();
-      });
-      break;
+pauseButton.addEventListener("click", async () => {
+  const bill = editingId ? await db.bills.get(editingId) : undefined;
+  if (!bill) return;
+  if (bill.active) {
+    await db.bills.update(bill.id, { active: false });
+  } else {
+    // Skip the months it was paused: post from this month onward.
+    const lastMonth = addMonths(monthOf(today()), -1);
+    await db.bills.update(bill.id, {
+      active: true,
+      lastPostedMonth: bill.lastPostedMonth > lastMonth ? bill.lastPostedMonth : lastMonth,
+    });
+    await postDueBills();
   }
+  billPopup.close();
   await render();
+});
+
+deleteButton.addEventListener("click", async () => {
+  const bill = editingId ? await db.bills.get(editingId) : undefined;
+  if (!bill) return;
+  await db.bills.delete(bill.id);
+  billPopup.close();
+  await render();
+  showUndoToast(`Deleted "${bill.name}". Transactions it already posted are kept.`, async () => {
+    await db.bills.put(bill);
+    await render();
+  });
 });
 
 function nextDueDate(bill: Bill): string {
@@ -115,15 +127,17 @@ function resetForm(): void {
   editingId = null;
   form.reset();
   fillCategoryOptions(categorySelect, "expense");
+  dialogTitle.textContent = "Add bill";
   submitButton.textContent = "Add bill";
-  cancelButton.hidden = true;
+  pauseButton.hidden = true;
+  deleteButton.hidden = true;
   setMessage("");
 }
 
 async function fillAccounts(): Promise<void> {
   const count = await fillAccountOptions(accountSelect);
   $("#no-accounts").hidden = count > 0;
-  form.hidden = count === 0;
+  addButton.hidden = count === 0;
 }
 
 async function render(): Promise<void> {
@@ -135,7 +149,7 @@ async function render(): Promise<void> {
   $("#bills-total").textContent = monthlyTotal ? `· ${formatMoney(monthlyTotal)}/mo` : "";
 
   if (bills.length === 0) {
-    list.replaceChildren(el("li", { className: "empty" }, "No monthly bills yet."));
+    list.replaceChildren(el("li", { className: "empty" }, "No monthly bills yet. Tap Add bill to set one up."));
     return;
   }
 
@@ -145,18 +159,15 @@ async function render(): Promise<void> {
       return el(
         "li",
         { className: `row ${bill.active ? "" : "paused"}` },
-        el("div", { className: "row-actions" },
-          rowAction("edit", bill.id, "Edit", "✎", bill.name),
-          rowAction(bill.active ? "pause" : "resume", bill.id, bill.active ? "Pause" : "Resume", bill.active ? "⏸" : "▶", bill.name),
-          rowAction("delete", bill.id, "Delete", "✕", bill.name, true),
-        ),
-        el("div", { className: "row-main" },
-          el("strong", {}, bill.name),
-          el("span", { className: "muted" },
-            [`Due on the ${ordinal(bill.dayOfMonth)}`, accountNames.get(bill.accountId) ?? "Unknown account", status(bill)].join(" · "),
+        rowButton(bill.id,
+          el("span", { className: "row-main" },
+            el("strong", {}, bill.name),
+            el("span", { className: "muted" },
+              [`Due on the ${ordinal(bill.dayOfMonth)}`, accountNames.get(bill.accountId) ?? "Unknown account", status(bill)].join(" · "),
+            ),
           ),
+          el("span", { className: `amount ${signed < 0 ? "negative" : "positive"}` }, formatMoney(signed)),
         ),
-        el("span", { className: `amount ${signed < 0 ? "negative" : "positive"}` }, formatMoney(signed)),
       );
     }),
   );

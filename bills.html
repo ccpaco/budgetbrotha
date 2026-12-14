@@ -30,37 +30,8 @@
   </nav>
 
   <main>
-    <section class="card">
-      <h2>Monthly bills</h2>
-      <p id="no-accounts" class="muted" hidden>
-        You need an account first. <a href="accounts.html">Add a bank account</a>.
-      </p>
-      <form id="bill-form" class="form" novalidate>
-        <label>Name
-          <input name="name" maxlength="100" autocomplete="off" placeholder="e.g. Mortgage" required>
-        </label>
-        <input type="hidden" name="type" value="expense">
-        <div class="form-grid">
-          <label>Amount
-            <input name="amount" inputmode="decimal" placeholder="0.00" required>
-          </label>
-          <label>Next due date
-            <input name="nextDue" type="date" required>
-          </label>
-          <label>Account
-            <select name="accountId"></select>
-          </label>
-        </div>
-        <label>Category
-          <select name="categoryId"></select>
-        </label>
-        <small class="muted">Repeats on the same day every month. A past date records the missed months right away.</small>
-        <p id="form-message" class="form-message" role="alert"></p>
-        <div class="form-actions">
-          <button id="submit-button" type="submit">Add bill</button>
-          <button id="cancel-button" type="button" class="secondary" hidden>Cancel</button>
-        </div>
-      </form>
+    <section id="no-accounts" class="card" hidden>
+      <p class="muted">You need an account before you can add bills. <a href="accounts.html">Add a bank account</a>.</p>
     </section>
 
     <section class="card" data-collapsible>
@@ -68,5 +39,42 @@
       <ul id="bill-list" class="list"></ul>
     </section>
   </main>
+
+  <button id="add-button" type="button" class="fab" hidden>+ Add bill</button>
+
+  <dialog id="bill-dialog" class="sheet" aria-labelledby="bill-dialog-title" tabindex="-1">
+    <form id="bill-form" class="form sheet-body" novalidate>
+      <div class="sheet-header">
+        <h2 id="bill-dialog-title">Add bill</h2>
+        <button type="button" class="link" data-close aria-label="Close">✕</button>
+      </div>
+      <label>Name
+        <input name="name" maxlength="100" autocomplete="off" enterkeyhint="done" placeholder="e.g. Mortgage" required>
+      </label>
+      <input type="hidden" name="type" value="expense">
+      <div class="form-grid">
+        <label>Amount
+          <input name="amount" inputmode="decimal" enterkeyhint="done" placeholder="0.00" required>
+        </label>
+        <label>Next due date
+          <input name="nextDue" type="date" required>
+        </label>
+        <label>Account
+          <select name="accountId"></select>
+        </label>
+      </div>
+      <label>Category
+        <select name="categoryId"></select>
+      </label>
+      <small class="muted">Repeats on the same day every month. A past date records the missed months right away.</small>
+      <p id="form-message" class="form-message" role="alert"></p>
+      <div class="form-actions">
+        <button id="submit-button" type="submit">Add bill</button>
+        <button type="button" class="secondary" data-close>Cancel</button>
+        <button id="pause-button" type="button" class="secondary" hidden>Pause</button>
+        <button id="delete-button" type="button" class="danger push-end" hidden>Delete</button>
+      </div>
+    </form>
+  </dialog>
 </body>
 </html>
