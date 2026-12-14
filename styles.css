@@ -544,6 +544,20 @@ button:disabled {
   font-size: 0.875rem;
 }
 
+.restore-safety {
+  display: grid;
+  gap: 8px;
+}
+
+.restore-safety p {
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+.restore-safety p:empty {
+  display: none;
+}
+
 /* Text for screen readers only. */
 .sr-only {
   position: absolute;

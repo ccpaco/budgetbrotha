@@ -43,7 +43,7 @@ Reload the browser after saving a file. The service worker is network-first, so 
 Everything lives in this browser's IndexedDB, which is gone if site data is cleared or the app is uninstalled. The **Backup & restore** card on Home handles this:
 
 - **Download backup** saves every account, category, transaction and bill as one JSON file (`budgetbrotha-backup-YYYY-MM-DD.json`). Each export is checked against the restore validator, and you're warned if it wouldn't restore. The card shows when you last backed up and reminds you after 30 days.
-- **Restore from backup** reads a file you pick, validates it (`src/backup.ts`, covered by `npm test`), and shows a preview with the export date and record counts. Restoring **replaces all data on this device**; nothing is merged. Before replacing anything, a safety copy of your current data is downloaded (`budgetbrotha-before-restore-YYYY-MM-DD.json`), and the write is a single transaction, so a failed restore leaves your data as it was.
+- **Restore from backup** reads a file you pick, validates it (`src/backup.ts`, covered by `npm test`), and shows a preview with the export date and record counts. Restoring **replaces all data on this device**; nothing is merged. The preview offers a **Download my current data** button for a safety copy (`budgetbrotha-before-restore-YYYY-MM-DD.json`) before you confirm. It's a separate tap so the download finishes before the page reloads. The write is a single transaction, so a failed restore leaves your data as it was.
 - The backup file is **not encrypted**. It holds your personal financial data in plain text, so keep it somewhere private.
 
 Restore treats the file as untrusted input; the security checklist is in `features/backup-restore-plan.md`.

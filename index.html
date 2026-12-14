@@ -76,7 +76,12 @@
       <div id="restore-preview" class="restore-preview" tabindex="-1" role="region" aria-labelledby="restore-heading" hidden>
         <h3 id="restore-heading">Restore this backup?</h3>
         <p id="restore-summary"></p>
-        <p class="restore-warning"><strong>This replaces all data on this device.</strong> Your current accounts, categories, transactions and bills are deleted and swapped for the ones in this file. A copy of your current data is downloaded first.</p>
+        <p class="restore-warning"><strong>This replaces all data on this device.</strong> Your current accounts, categories, transactions and bills are deleted and swapped for the ones in this file.</p>
+        <div id="restore-safety" class="restore-safety" hidden>
+          <p>To be able to undo this, save a copy of your current data first.</p>
+          <button type="button" id="restore-safety-download" class="secondary">Download my current data</button>
+          <p id="restore-safety-message" class="muted" role="status" aria-live="polite"></p>
+        </div>
         <div class="form-actions">
           <button type="button" id="restore-confirm" class="danger">Replace my data</button>
           <button type="button" id="restore-cancel" class="secondary">Cancel</button>

@@ -34,7 +34,7 @@ function showError(text: string, details: string[] = []): void {
 
 function setBusy(next: boolean): void {
   busy = next;
-  for (const id of ["#backup-download", "#backup-restore", "#restore-confirm", "#restore-cancel"]) {
+  for (const id of ["#backup-download", "#backup-restore", "#restore-safety-download", "#restore-confirm", "#restore-cancel"]) {
     $<HTMLButtonElement>(id).disabled = next;
   }
 }
@@ -136,9 +136,20 @@ function hidePreview(): void {
   preview().hidden = true;
 }
 
-function showPreview(backup: BackupFile, counts: BackupCounts): void {
+// Whether there is anything to lose. A fresh install still holds the default categories; those are cheap to
+// lose, but anything at all is offered a safety copy before it is replaced.
+async function hasData(): Promise<boolean> {
+  const counted = await Promise.all([db.accounts.count(), db.categories.count(), db.transactions.count(), db.bills.count()]);
+  return counted.some((n) => n > 0);
+}
+
+async function showPreview(backup: BackupFile, counts: BackupCounts): Promise<void> {
   pending = { backup, counts };
   $("#restore-summary").textContent = `Backup from ${formatDate(backup.exportedAt.slice(0, 10))}: ${describeCounts(counts)}.`;
+  // The safety copy is a separate tap rather than part of the restore: a download started from a click
+  // finishes on its own time, and starting one just before the page reloads loses its file name on Android.
+  $("#restore-safety-message").textContent = "";
+  $("#restore-safety").hidden = !(await hasData());
   preview().hidden = false;
   // Focus moves to the preview (tabindex="-1" in the markup) so screen readers read what is about to happen.
   preview().focus();
@@ -167,7 +178,24 @@ async function onFilePicked(): Promise<void> {
   const result = parseBackup(text);
   if (!result.ok) return showError("This file can't be restored.", result.errors);
   showStatus("");
-  showPreview(result.backup, result.counts);
+  await showPreview(result.backup, result.counts);
+}
+
+async function onSafetyDownload(): Promise<void> {
+  if (busy || !pending) return;
+  setBusy(true);
+  const message = $("#restore-safety-message");
+  try {
+    const { stamp, fileName, problem } = await downloadBackup("before-restore");
+    rememberBackup(stamp);
+    message.textContent = problem
+      ? `Downloaded as ${fileName}, but it may not restore correctly: ${problem}`
+      : `Downloaded as ${fileName}. Once it has saved, you can replace your data.`;
+  } catch (err) {
+    message.textContent = `Couldn't download your current data: ${errorText(err)}`;
+  } finally {
+    setBusy(false);
+  }
 }
 
 async function onConfirmRestore(): Promise<void> {
@@ -175,12 +203,6 @@ async function onConfirmRestore(): Promise<void> {
   const { backup, counts } = pending;
   setBusy(true);
   try {
-    // A fresh install still holds the default categories; those are cheap to lose, but anything the
-    // user made isn't, so any record at all gets a safety copy before it is replaced.
-    const counted = await Promise.all([db.accounts.count(), db.categories.count(), db.transactions.count(), db.bills.count()]);
-    const hadData = counted.some((n) => n > 0);
-    if (hadData) await downloadBackup("before-restore");
-
     // One all-or-nothing transaction: if it throws, the current data is untouched.
     await replaceAllData(backup.data);
     // Bills in the backup may have months due since it was made.
@@ -192,8 +214,7 @@ async function onConfirmRestore(): Promise<void> {
       // The reloaded page just won't show the confirmation.
     }
     showStatus("Restored. Reloading…");
-    // The safety copy downloads asynchronously from a blob URL that dies with the page, so give it a moment before reloading.
-    window.setTimeout(() => location.reload(), hadData ? 1500 : 0);
+    location.reload();
   } catch (err) {
     showError(`The restore failed and your data was not changed: ${errorText(err)}`);
     setBusy(false);
@@ -224,6 +245,7 @@ export function initBackupPanel(): void {
     if (!busy) fileInput().click();
   });
   fileInput().addEventListener("change", onFilePicked);
+  $("#restore-safety-download").addEventListener("click", onSafetyDownload);
   $("#restore-confirm").addEventListener("click", onConfirmRestore);
   $("#restore-cancel").addEventListener("click", () => {
     if (busy) return;
