@@ -1,6 +1,6 @@
 # BudgetBrotha
 
-A private budgeting app that runs in your browser and installs on your phone like a regular app. There's no account and no server: your accounts, transactions, bills and categories stay on your device. It works offline once installed.
+A private budgeting app that runs in your browser and installs on your phone like a regular app. There's no account and no server: your bank accounts, transactions, bills and categories stay on your device. It works offline once installed. You can backup your data as a json file to your device, and then load it later. 
 
 - New to the app? Read [quickstart.md](quickstart.md).
 - Changing the code or forking it? Read [architecture.md](architecture.md).
