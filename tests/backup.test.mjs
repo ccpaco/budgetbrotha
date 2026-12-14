@@ -303,12 +303,21 @@ test("months and timestamps are checked", () => {
   assertRejected((d) => (d.bills[0].lastPostedMonth = "2026-1"), "bills[0].lastPostedMonth");
   assertRejected((d) => (d.accounts[0].createdAt = "2026-02-30T10:00:00.000"), "accounts[0].createdAt");
   assertRejected((d) => (d.accounts[0].createdAt = "2026-01-01T25:00:00.000"), "accounts[0].createdAt");
-  assertRejected((d) => (d.accounts[0].balanceAsOf = "2026-01-01"), "accounts[0].balanceAsOf");
+  assertRejected((d) => (d.accounts[0].balanceAsOf = "2026-02-30"), "accounts[0].balanceAsOf");
+  assertRejected((d) => (d.accounts[0].balanceAsOf = "2026-01-01T"), "accounts[0].balanceAsOf");
   assertRejected((d) => (d.transactions[0].createdAt = "Tue Dec 01 2026"), "transactions[0].createdAt");
   assertAccepted((d) => {
     d.accounts[0].createdAt = "2026-01-01T10:00:00Z";
     d.transactions[0].createdAt = "2026-01-01T10:00:00.5";
   });
+});
+
+test("a date-only balanceAsOf from older versions is accepted unchanged", () => {
+  const data = sample();
+  data.accounts[0].balanceAsOf = "2026-11-01";
+  const result = parseBackup(JSON.stringify({ app: "BudgetBrotha", format: BACKUP_FORMAT, exportedAt: "2026-12-13T10:00:00.000", data }));
+  assert.equal(result.ok, true);
+  assert.equal(result.backup.data.accounts[0].balanceAsOf, "2026-11-01");
 });
 
 // --- Ids ---------------------------------------------------------------------------------------------------------

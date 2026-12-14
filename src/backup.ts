@@ -105,8 +105,11 @@ function isDate(v: unknown): v is string {
   return day >= 1 && day <= daysInMonth;
 }
 
+// Also accepts a bare YYYY-MM-DD: before balance snapshots carried a time, `balanceAsOf` was saved as today(),
+// and the app still reads those values (balances.ts compares on the first 10 characters).
 function isStamp(v: unknown): v is string {
   if (typeof v !== "string") return false;
+  if (isDate(v)) return true;
   const m = STAMP.exec(v);
   return !!m && isDate(m[1]) && Number(m[2]) < 24 && Number(m[3]) < 60 && Number(m[4]) < 60;
 }
@@ -153,7 +156,7 @@ const R = {
   balance: `must be a whole number of cents between -${MAX_CENTS} and ${MAX_CENTS}`,
   date: `must be a real date written YYYY-MM-DD, in the years ${MIN_YEAR} to ${MAX_YEAR}`,
   month: `must be a month written YYYY-MM, in the years ${MIN_YEAR} to ${MAX_YEAR}`,
-  stamp: "must be a date and time written YYYY-MM-DDTHH:mm:ss",
+  stamp: "must be a date written YYYY-MM-DD, or a date and time written YYYY-MM-DDTHH:mm:ss",
   accountType: "must be one of checking, savings, credit, cash",
   txType: "must be expense or income",
   transactionType: "must be expense, income or transfer",
