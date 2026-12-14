@@ -115,10 +115,12 @@ function nextDueDate(bill: Bill): string {
   return dueDate(addMonths(bill.lastPostedMonth, 1), bill.dayOfMonth);
 }
 
-function status(bill: Bill): string {
+// `postedThisMonth` says whether this month's transaction exists. lastPostedMonth alone can't tell: a new bill
+// whose first due date is next month also starts with lastPostedMonth set to this month, with nothing posted.
+function status(bill: Bill, postedThisMonth: boolean): string {
   if (!bill.active) return "Paused";
   const month = monthOf(today());
-  if (bill.lastPostedMonth === month) return `Posted ${formatDate(dueDate(month, bill.dayOfMonth))}`;
+  if (bill.lastPostedMonth === month && postedThisMonth) return `Posted ${formatDate(dueDate(month, bill.dayOfMonth))}`;
   const next = nextDueDate(bill);
   return `${monthOf(next) > month ? "Starts" : "Due"} ${formatDate(next)}`;
 }
@@ -143,6 +145,10 @@ async function fillAccounts(): Promise<void> {
 async function render(): Promise<void> {
   const [bills, accounts] = await Promise.all([db.bills.toArray(), db.accounts.toArray()]);
   const accountNames = new Map(accounts.map((a) => [a.id, a.name]));
+  // Bill-posted transactions have the id `<billId>:YYYY-MM`, so this month's can be looked up directly.
+  const month = monthOf(today());
+  const thisMonth = await db.transactions.bulkGet(bills.map((b) => `${b.id}:${month}`));
+  const postedThisMonth = new Set(bills.filter((_, i) => thisMonth[i]).map((b) => b.id));
   bills.sort((a, b) => a.dayOfMonth - b.dayOfMonth || a.name.localeCompare(b.name));
 
   const monthlyTotal = bills.filter((b) => b.active && b.type === "expense").reduce((sum, b) => sum + b.amount, 0);
@@ -163,7 +169,7 @@ async function render(): Promise<void> {
           el("span", { className: "row-main" },
             el("strong", {}, bill.name),
             el("span", { className: "muted" },
-              [`Due on the ${ordinal(bill.dayOfMonth)}`, accountNames.get(bill.accountId) ?? "Unknown account", status(bill)].join(" · "),
+              [`Due on the ${ordinal(bill.dayOfMonth)}`, accountNames.get(bill.accountId) ?? "Unknown account", status(bill, postedThisMonth.has(bill.id))].join(" · "),
             ),
           ),
           el("span", { className: `amount ${signed < 0 ? "negative" : "positive"}` }, formatMoney(signed)),
