@@ -4,7 +4,7 @@ import { today, nowStamp, monthOf, addMonths } from "./dates.js";
 import { fillAccountOptions, fillParentOptions, fillSubOptions } from "./pickers.js";
 import { categoryIndex, categoryPath, splitSelection } from "./categoryTree.js";
 import type { Category } from "./db.js";
-import { $, el, field, initPage, formatMoney, formatDate, parseMoney, centsToInput, setMessage, showUndoToast, scrollToForm, rowAction } from "./ui.js";
+import { $, el, field, initPage, formatMoney, formatDate, parseMoney, centsToInput, setMessage, showUndoToast, rowButton, popup } from "./ui.js";
 
 initPage();
 
@@ -22,7 +22,11 @@ const accountLabel = $("#account-label");
 const repeatRow = $("#repeat-row");
 const billNote = $("#bill-note");
 const submitButton = $<HTMLButtonElement>("#submit-button");
-const cancelButton = $<HTMLButtonElement>("#cancel-button");
+const deleteButton = $<HTMLButtonElement>("#delete-button");
+const addButton = $<HTMLButtonElement>("#add-button");
+const dialogTitle = $("#transaction-dialog-title");
+// Adding and editing share one pop-up form; closing it however it closes resets it.
+const transactionPopup = popup($<HTMLDialogElement>("#transaction-dialog"), resetForm);
 let editingId: string | null = null;
 
 // Transfers need two different accounts, so keep "To" off the "From" account (and off a blank).
@@ -105,12 +109,17 @@ form.addEventListener("submit", async (event) => {
   } else {
     await db.transactions.add({ id: newId(), ...record, createdAt: nowStamp() });
   }
-  resetForm();
-  if (repeats && date > today()) setMessage(`Monthly bill saved. It will first post on ${formatDate(date)}.`, "info");
+  transactionPopup.close();
+  // A bill due later posts nothing yet, so say when it will; the pop-up has closed, so this goes above History.
+  if (repeats && date > today()) setMessage(`Monthly bill saved. It will first post on ${formatDate(date)}.`, "info", "page-message");
   await render();
 });
 
-cancelButton.addEventListener("click", resetForm);
+addButton.addEventListener("click", () => {
+  setMessage("", "info", "page-message");
+  resetForm();
+  transactionPopup.open();
+});
 
 // History shows the newest transactions first and reveals more on demand, so years of data don't make
 // every page load build thousands of rows.
@@ -127,9 +136,10 @@ list.addEventListener("click", async (event) => {
   }
   const id = button.dataset.id!;
 
-  if (button.dataset.action === "edit") {
+  if (button.dataset.action === "open") {
     const t = await db.transactions.get(id);
     if (!t) return;
+    resetForm();
     editingId = id;
     field(form, "date").value = t.date;
     typeSelect.value = t.type;
@@ -145,22 +155,25 @@ list.addEventListener("click", async (event) => {
     subcategorySelect.value = selection.subId;
     field(form, "description").value = t.description;
     billNote.hidden = !(t.billId && (await db.bills.get(t.billId)));
+    dialogTitle.textContent = "Edit transaction";
     submitButton.textContent = "Save changes";
-    cancelButton.hidden = false;
-    scrollToForm(form);
+    deleteButton.hidden = false;
+    transactionPopup.open();
   }
+});
 
-  if (button.dataset.action === "delete") {
-    const t = await db.transactions.get(id);
-    if (!t) return;
-    await db.transactions.delete(id);
-    if (editingId === id) resetForm();
+// Delete lives in the edit pop-up, and the toast offers Undo.
+deleteButton.addEventListener("click", async () => {
+  if (!editingId) return;
+  const t = await db.transactions.get(editingId);
+  if (!t) return;
+  await db.transactions.delete(t.id);
+  transactionPopup.close();
+  await render();
+  showUndoToast("Transaction deleted", async () => {
+    await db.transactions.put(t);
     await render();
-    showUndoToast("Transaction deleted", async () => {
-      await db.transactions.put(t);
-      await render();
-    });
-  }
+  });
 });
 
 function resetForm(): void {
@@ -169,15 +182,16 @@ function resetForm(): void {
   field(form, "date").value = today();
   syncTypeFields();
   billNote.hidden = true;
+  dialogTitle.textContent = "Add transaction";
   submitButton.textContent = "Add transaction";
-  cancelButton.hidden = true;
+  deleteButton.hidden = true;
   setMessage("");
 }
 
 async function fillAccounts(): Promise<void> {
   const count = await fillAccountOptions(accountSelect, toAccountSelect);
   $("#no-accounts").hidden = count > 0;
-  form.hidden = count === 0;
+  addButton.hidden = count === 0;
 }
 
 async function render(): Promise<void> {
@@ -192,7 +206,7 @@ async function render(): Promise<void> {
   const billIds = new Set(bills.map((b) => b.id));
 
   if (transactions.length === 0) {
-    list.replaceChildren(el("li", { className: "empty" }, "No transactions yet."));
+    list.replaceChildren(el("li", { className: "empty" }, "No transactions yet. Tap Add transaction to record one."));
     return;
   }
 
@@ -206,23 +220,21 @@ async function render(): Promise<void> {
       return el(
         "li",
         { className: "row" },
-        el("div", { className: "row-actions" },
-          rowAction("edit", t.id, "Edit", "✎", title),
-          rowAction("delete", t.id, "Delete", "✕", title, true),
-        ),
-        el("div", { className: "row-main" },
-          el("strong", {}, title),
-          el("span", { className: "muted" },
-            [
-              formatDate(t.date, { omitCurrentYear: true }),
-              ...(transfer
-                ? [`${accountNames.get(t.accountId) ?? "Unknown account"} → ${accountNames.get(t.toAccountId ?? "") ?? "Unknown account"}`]
-                : [category ?? "Uncategorized", accountNames.get(t.accountId) ?? "Unknown account"]),
-            ].join(" · "),
-            t.billId && billIds.has(t.billId) && el("span", { className: "tag" }, "↻ Monthly"),
+        rowButton(t.id,
+          el("span", { className: "row-main" },
+            el("strong", {}, title),
+            el("span", { className: "muted" },
+              [
+                formatDate(t.date, { omitCurrentYear: true }),
+                ...(transfer
+                  ? [`${accountNames.get(t.accountId) ?? "Unknown account"} → ${accountNames.get(t.toAccountId ?? "") ?? "Unknown account"}`]
+                  : [category ?? "Uncategorized", accountNames.get(t.accountId) ?? "Unknown account"]),
+              ].join(" · "),
+              t.billId && billIds.has(t.billId) && el("span", { className: "tag" }, "↻ Monthly"),
+            ),
           ),
+          el("span", { className: `amount ${transfer ? "" : amount < 0 ? "negative" : "positive"}` }, formatMoney(transfer ? t.amount : amount)),
         ),
-        el("span", { className: `amount ${transfer ? "" : amount < 0 ? "negative" : "positive"}` }, formatMoney(transfer ? t.amount : amount)),
       );
     }),
     ...(rest > 0

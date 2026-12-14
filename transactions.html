@@ -30,64 +30,72 @@
   </nav>
 
   <main>
-    <section class="card">
-      <h2>Add a transaction</h2>
-      <p id="no-accounts" class="muted" hidden>
-        You need an account first. <a href="accounts.html">Add a bank account</a>.
-      </p>
-      <form id="transaction-form" class="form" novalidate>
-        <div class="form-grid">
-          <label>Type
-            <select name="type">
-              <option value="expense">Purchase</option>
-              <option value="income">Income</option>
-              <option value="transfer">Transfer</option>
-            </select>
-          </label>
-          <label>Amount
-            <input name="amount" inputmode="decimal" placeholder="0.00" required>
-          </label>
-          <label>Date
-            <input name="date" type="date" required>
-          </label>
-          <label><span id="account-label">Account</span>
-            <select name="accountId"></select>
-          </label>
-          <label id="to-account-row" hidden>To account
-            <select name="toAccountId"></select>
-          </label>
-        </div>
-        <div id="category-row" class="form-grid">
-          <label>Category
-            <select name="categoryId"></select>
-          </label>
-          <label id="subcategory-row" hidden>Subcategory
-            <select name="subcategoryId"></select>
-          </label>
-        </div>
-        <label>Description
-          <input name="description" maxlength="500" autocomplete="off" placeholder="e.g. Costco">
-        </label>
-        <label id="repeat-row" class="checkbox">
-          <input name="repeats" type="checkbox">
-          Repeats monthly
-          <small class="muted">Posts automatically on this day each month. Manage it on the Bills tab.</small>
-        </label>
-        <p id="bill-note" class="muted" hidden>
-          ↻ Part of a monthly bill. Changes here apply to this month only. <a href="bills.html">Manage on Bills</a>.
-        </p>
-        <p id="form-message" class="form-message" role="alert"></p>
-        <div class="form-actions">
-          <button id="submit-button" type="submit">Add transaction</button>
-          <button id="cancel-button" type="button" class="secondary" hidden>Cancel</button>
-        </div>
-      </form>
+    <section id="no-accounts" class="card" hidden>
+      <p class="muted">You need an account before you can add transactions. <a href="accounts.html">Add a bank account</a>.</p>
     </section>
 
     <section class="card" data-collapsible>
       <h2>History</h2>
+      <p id="page-message" class="form-message" role="status"></p>
       <ul id="transaction-list" class="list"></ul>
     </section>
   </main>
+
+  <button id="add-button" type="button" class="fab" hidden>+ Add transaction</button>
+
+  <dialog id="transaction-dialog" class="sheet" aria-labelledby="transaction-dialog-title" tabindex="-1">
+    <form id="transaction-form" class="form sheet-body" novalidate>
+      <div class="sheet-header">
+        <h2 id="transaction-dialog-title">Add transaction</h2>
+        <button type="button" class="link" data-close aria-label="Close">✕</button>
+      </div>
+      <div class="form-grid">
+        <label>Type
+          <select name="type">
+            <option value="expense">Purchase</option>
+            <option value="income">Income</option>
+            <option value="transfer">Transfer</option>
+          </select>
+        </label>
+        <label>Amount
+          <input name="amount" inputmode="decimal" enterkeyhint="done" placeholder="0.00" required>
+        </label>
+        <label>Date
+          <input name="date" type="date" required>
+        </label>
+        <label><span id="account-label">Account</span>
+          <select name="accountId"></select>
+        </label>
+        <label id="to-account-row" hidden>To account
+          <select name="toAccountId"></select>
+        </label>
+      </div>
+      <div id="category-row" class="form-grid">
+        <label>Category
+          <select name="categoryId"></select>
+        </label>
+        <label id="subcategory-row" hidden>Subcategory
+          <select name="subcategoryId"></select>
+        </label>
+      </div>
+      <label>Description
+        <input name="description" maxlength="500" autocomplete="off" enterkeyhint="done" placeholder="e.g. Costco">
+      </label>
+      <label id="repeat-row" class="checkbox">
+        <input name="repeats" type="checkbox">
+        Repeats monthly
+        <small class="muted">Posts automatically on this day each month. Manage it on the Bills tab.</small>
+      </label>
+      <p id="bill-note" class="muted" hidden>
+        ↻ Part of a monthly bill. Changes here apply to this month only. <a href="bills.html">Manage on Bills</a>.
+      </p>
+      <p id="form-message" class="form-message" role="alert"></p>
+      <div class="form-actions">
+        <button id="submit-button" type="submit">Add transaction</button>
+        <button type="button" class="secondary" data-close>Cancel</button>
+        <button id="delete-button" type="button" class="danger push-end" hidden>Delete</button>
+      </div>
+    </form>
+  </dialog>
 </body>
 </html>
