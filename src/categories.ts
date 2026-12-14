@@ -1,6 +1,6 @@
 import { db, newId, type Bucket, type Category, type TxType } from "./db.js";
 import { BUCKET_LABELS, parentCategories, subcategoriesOf } from "./categoryTree.js";
-import { $, el, field, initPage, setMessage, showUndoToast, scrollToForm, rowAction } from "./ui.js";
+import { $, el, field, initPage, setMessage, showUndoToast, rowButton, popup } from "./ui.js";
 
 initPage();
 
@@ -8,7 +8,11 @@ const form = $<HTMLFormElement>("#category-form");
 const expenseList = $<HTMLUListElement>("#expense-list");
 const incomeList = $<HTMLUListElement>("#income-list");
 const submitButton = $<HTMLButtonElement>("#submit-button");
-const cancelButton = $<HTMLButtonElement>("#cancel-button");
+const addSubButton = $<HTMLButtonElement>("#add-sub-button");
+const deleteButton = $<HTMLButtonElement>("#delete-button");
+const dialogTitle = $("#category-dialog-title");
+// Adding and editing share one pop-up form; closing it however it closes resets it.
+const categoryPopup = popup($<HTMLDialogElement>("#category-dialog"), resetForm);
 const kindSelect = field<HTMLSelectElement>(form, "kind");
 const parentSelect = field<HTMLSelectElement>(form, "parentId");
 const bucketSelect = field<HTMLSelectElement>(form, "bucket");
@@ -76,68 +80,79 @@ form.addEventListener("submit", async (event) => {
   } else {
     await db.categories.add({ id: newId(), name, kind, parentId, bucket });
   }
-  resetForm();
+  categoryPopup.close();
   await render();
 });
 
-cancelButton.addEventListener("click", resetForm);
+$("#add-button").addEventListener("click", () => {
+  resetForm();
+  categoryPopup.open();
+});
 
+// Tapping a category opens it for editing. A top-level purchase category also offers Add subcategory.
 for (const list of [expenseList, incomeList]) {
   list.addEventListener("click", async (event) => {
-    const button = (event.target as Element).closest<HTMLButtonElement>("button[data-action]");
+    const button = (event.target as Element).closest<HTMLButtonElement>("button[data-action=open]");
     if (!button) return;
-    const id = button.dataset.id!;
-
-    if (button.dataset.action === "add-sub") {
-      resetForm();
-      kindSelect.value = "expense";
-      fillParentOptions(id);
-      syncFormFields();
-      field(form, "name").focus({ preventScroll: true });
-      scrollToForm(form);
-    }
-
-    if (button.dataset.action === "edit") {
-      const category = await db.categories.get(id);
-      if (!category) return;
-      editingId = id;
-      field(form, "name").value = category.name;
-      kindSelect.value = category.kind;
-      fillParentOptions(category.parentId ?? "");
-      bucketSelect.value = category.bucket ?? "";
-      syncFormFields();
-      submitButton.textContent = "Save changes";
-      cancelButton.hidden = false;
-      scrollToForm(form);
-    }
-
-    if (button.dataset.action === "delete") {
-      const subs = subcategoriesOf(categories, id).length;
-      if (subs > 0) return void setMessage(`This category has ${subs} subcategor${subs === 1 ? "y" : "ies"}. Delete or move them first.`);
-      const used = await db.transactions.where("categoryId").equals(id).count();
-      if (used > 0) return void setMessage(`This category is used by ${used} transaction(s). Recategorize them first.`);
-      const bills = await db.bills.where("categoryId").equals(id).count();
-      if (bills > 0) return void setMessage(`This category is used by ${bills} monthly bill(s). Change them on the Bills tab first.`);
-      const category = await db.categories.get(id);
-      if (!category) return;
-      await db.categories.delete(id);
-      if (editingId === id) resetForm();
-      await render();
-      showUndoToast(`Deleted "${category.name}"`, async () => {
-        await db.categories.put(category);
-        await render();
-      });
-    }
+    const category = await db.categories.get(button.dataset.id!);
+    if (!category) return;
+    resetForm();
+    editingId = category.id;
+    field(form, "name").value = category.name;
+    kindSelect.value = category.kind;
+    fillParentOptions(category.parentId ?? "");
+    bucketSelect.value = category.bucket ?? "";
+    syncFormFields();
+    dialogTitle.textContent = "Edit category";
+    submitButton.textContent = "Save changes";
+    addSubButton.hidden = category.kind !== "expense" || !!category.parentId;
+    deleteButton.hidden = false;
+    categoryPopup.open();
   });
 }
+
+// Switches the open pop-up from editing a parent to adding a subcategory under it.
+addSubButton.addEventListener("click", () => {
+  const parentId = editingId;
+  if (!parentId) return;
+  resetForm();
+  kindSelect.value = "expense";
+  fillParentOptions(parentId);
+  syncFormFields();
+  dialogTitle.textContent = "Add subcategory";
+  submitButton.textContent = "Add subcategory";
+});
+
+// Delete lives in the edit pop-up. A category still in use stays, and the pop-up says why.
+deleteButton.addEventListener("click", async () => {
+  const id = editingId;
+  if (!id) return;
+  const subs = subcategoriesOf(categories, id).length;
+  if (subs > 0) return setMessage(`This category has ${subs} subcategor${subs === 1 ? "y" : "ies"}. Delete or move them first.`);
+  const used = await db.transactions.where("categoryId").equals(id).count();
+  if (used > 0) return setMessage(`This category is used by ${used} transaction(s). Recategorize them first.`);
+  const bills = await db.bills.where("categoryId").equals(id).count();
+  if (bills > 0) return setMessage(`This category is used by ${bills} monthly bill(s). Change them on the Bills tab first.`);
+  const category = await db.categories.get(id);
+  if (!category) return;
+  await db.categories.delete(id);
+  categoryPopup.close();
+  await render();
+  showUndoToast(`Deleted "${category.name}"`, async () => {
+    await db.categories.put(category);
+    await render();
+  });
+});
 
 function resetForm(): void {
   editingId = null;
   form.reset();
   fillParentOptions("");
   syncFormFields();
+  dialogTitle.textContent = "Add category";
   submitButton.textContent = "Add category";
-  cancelButton.hidden = true;
+  addSubButton.hidden = true;
+  deleteButton.hidden = true;
   setMessage("");
 }
 
@@ -145,14 +160,11 @@ function categoryRow(category: Category, isSub: boolean): HTMLLIElement {
   return el(
     "li",
     { className: isSub ? "row sub" : "row" },
-    el("div", { className: "row-actions" },
-      ...(!isSub && category.kind === "expense" ? [rowAction("add-sub", category.id, "Add subcategory under", "+", category.name)] : []),
-      rowAction("edit", category.id, "Edit", "✎", category.name),
-      rowAction("delete", category.id, "Delete", "✕", category.name, true),
-    ),
-    el("div", { className: "row-main" },
-      el("strong", {}, category.name),
-      isSub && category.bucket && el("span", { className: "tag bucket", dataset: { bucket: category.bucket } }, BUCKET_LABELS[category.bucket]),
+    rowButton(category.id,
+      el("span", { className: "row-main" },
+        el("strong", {}, category.name),
+        isSub && category.bucket && el("span", { className: "tag bucket", dataset: { bucket: category.bucket } }, BUCKET_LABELS[category.bucket]),
+      ),
     ),
   );
 }

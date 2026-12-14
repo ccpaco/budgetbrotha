@@ -474,21 +474,6 @@ button:disabled {
   min-width: 44px;
 }
 
-/* Rows with actions put them on the left, so each row stays a single compact line. */
-.row:has(> .row-actions) {
-  grid-template-columns: auto 1fr auto;
-}
-
-.row-actions {
-  display: flex;
-}
-
-.row-actions button.link {
-  min-width: 44px;
-  padding: 0 4px;
-  font-size: 1rem;
-}
-
 .amount {
   font-weight: 600;
   font-variant-numeric: tabular-nums;
