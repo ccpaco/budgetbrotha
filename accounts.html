@@ -30,32 +30,6 @@
   </nav>
 
   <main>
-    <section class="card">
-      <h2>Bank accounts</h2>
-      <form id="account-form" class="form" novalidate>
-        <label>Name
-          <input name="name" maxlength="100" autocomplete="off" placeholder="e.g. Chase Checking" required>
-        </label>
-        <label>Type
-          <select name="type">
-            <option value="checking">Checking</option>
-            <option value="savings">Savings</option>
-            <option value="credit">Credit card</option>
-            <option value="cash">Cash</option>
-          </select>
-        </label>
-        <label>Balance
-          <input name="openingBalance" inputmode="decimal" placeholder="0.00">
-          <small class="muted">This is your current balance, the same figure Home shows. Change it to match your bank and the transactions you record afterward adjust it from there. Credit cards start at 0: charges push the balance negative, and a transfer from another account pays it down.</small>
-        </label>
-        <p id="form-message" class="form-message" role="alert"></p>
-        <div class="form-actions">
-          <button id="submit-button" type="submit">Add account</button>
-          <button id="cancel-button" type="button" class="secondary" hidden>Cancel</button>
-        </div>
-      </form>
-    </section>
-
     <section class="card" data-collapsible>
       <h2>Your accounts</h2>
       <ul id="account-list" class="list"></ul>
@@ -65,31 +39,66 @@
       <h2>Credit cards <span id="cards-total" class="muted"></span></h2>
       <ul id="card-list" class="list"></ul>
     </section>
-
-    <section id="pay-card" class="card" hidden>
-      <h2>Pay a credit card</h2>
-      <form id="pay-form" class="form" novalidate>
-        <div class="form-grid">
-          <label>Credit card
-            <select name="cardId"></select>
-          </label>
-          <label>Pay from
-            <select name="fromAccountId"></select>
-          </label>
-          <label>Amount
-            <input name="amount" inputmode="decimal" placeholder="0.00" required>
-          </label>
-          <label>Date
-            <input name="date" type="date" required>
-          </label>
-        </div>
-        <p id="pay-message" class="form-message" role="alert"></p>
-        <div class="form-actions">
-          <button type="submit">Pay card</button>
-          <button id="pay-cancel" type="button" class="secondary">Cancel</button>
-        </div>
-      </form>
-    </section>
   </main>
+
+  <button id="add-button" type="button" class="fab">+ Add account</button>
+
+  <dialog id="account-dialog" class="sheet" aria-labelledby="account-dialog-title" tabindex="-1">
+    <form id="account-form" class="form sheet-body" novalidate>
+      <div class="sheet-header">
+        <h2 id="account-dialog-title">Add account</h2>
+        <button type="button" class="link" data-close aria-label="Close">✕</button>
+      </div>
+      <label>Name
+        <input name="name" maxlength="100" autocomplete="off" enterkeyhint="done" placeholder="e.g. Chase Checking" required>
+      </label>
+      <label>Type
+        <select name="type">
+          <option value="checking">Checking</option>
+          <option value="savings">Savings</option>
+          <option value="credit">Credit card</option>
+          <option value="cash">Cash</option>
+        </select>
+      </label>
+      <label>Balance
+        <input name="openingBalance" inputmode="decimal" enterkeyhint="done" placeholder="0.00">
+        <small class="muted">This is your current balance, the same figure Home shows. Change it to match your bank and the transactions you record afterward adjust it from there. Credit cards start at 0: charges push the balance negative, and a transfer from another account pays it down.</small>
+      </label>
+      <p id="form-message" class="form-message" role="alert"></p>
+      <div class="form-actions">
+        <button id="submit-button" type="submit">Add account</button>
+        <button type="button" class="secondary" data-close>Cancel</button>
+        <button id="delete-button" type="button" class="danger push-end" hidden>Delete</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="pay-dialog" class="sheet" aria-labelledby="pay-dialog-title" tabindex="-1">
+    <form id="pay-form" class="form sheet-body" novalidate>
+      <div class="sheet-header">
+        <h2 id="pay-dialog-title">Pay a credit card</h2>
+        <button type="button" class="link" data-close aria-label="Close">✕</button>
+      </div>
+      <div class="form-grid">
+        <label>Credit card
+          <select name="cardId"></select>
+        </label>
+        <label>Pay from
+          <select name="fromAccountId"></select>
+        </label>
+        <label>Amount
+          <input name="amount" inputmode="decimal" enterkeyhint="done" placeholder="0.00" required>
+        </label>
+        <label>Date
+          <input name="date" type="date" required>
+        </label>
+      </div>
+      <p id="pay-message" class="form-message" role="alert"></p>
+      <div class="form-actions">
+        <button type="submit">Pay card</button>
+        <button type="button" class="secondary" data-close>Cancel</button>
+      </div>
+    </form>
+  </dialog>
 </body>
 </html>

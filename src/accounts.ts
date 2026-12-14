@@ -1,7 +1,7 @@
 import { db, newId, accountBalances, type Account, type AccountType } from "./db.js";
 import { today, nowStamp } from "./dates.js";
 import { amountOwed, cardPayment } from "./payments.js";
-import { $, el, field, initPage, formatBalance, formatMoney, isPrivate, onPrivacyChange, parseMoney, centsToInput, setMessage, showUndoToast, scrollToForm, rowAction } from "./ui.js";
+import { $, el, field, initPage, formatBalance, formatMoney, isPrivate, onPrivacyChange, parseMoney, centsToInput, setMessage, showUndoToast, rowAction, rowButton, popup } from "./ui.js";
 
 initPage();
 
@@ -15,10 +15,13 @@ const TYPE_LABELS: Record<AccountType, string> = {
 const form = $<HTMLFormElement>("#account-form");
 const list = $<HTMLUListElement>("#account-list");
 const cardList = $<HTMLUListElement>("#card-list");
-const payCard = $("#pay-card");
 const payForm = $<HTMLFormElement>("#pay-form");
 const submitButton = $<HTMLButtonElement>("#submit-button");
-const cancelButton = $<HTMLButtonElement>("#cancel-button");
+const deleteButton = $<HTMLButtonElement>("#delete-button");
+const dialogTitle = $("#account-dialog-title");
+// Adding and editing share one pop-up form; closing it however it closes (Cancel, Escape, backdrop) resets it.
+const accountPopup = popup($<HTMLDialogElement>("#account-dialog"), resetForm);
+const payPopup = popup($<HTMLDialogElement>("#pay-dialog"), resetPayForm);
 let editingId: string | null = null;
 // While Hide accounts is on, the edit form doesn't show the real balance. Leaving the field blank keeps it.
 let balanceMasked = false;
@@ -52,11 +55,14 @@ form.addEventListener("submit", async (event) => {
   } else {
     await db.accounts.add({ id: newId(), name, type, openingBalance: balance, createdAt: new Date().toISOString() });
   }
-  resetForm();
+  accountPopup.close();
   await render();
 });
 
-cancelButton.addEventListener("click", resetForm);
+$("#add-button").addEventListener("click", () => {
+  resetForm();
+  accountPopup.open();
+});
 
 // A new credit card starts at 0; it goes negative as you charge it and is paid off with a transfer.
 field<HTMLSelectElement>(form, "type").addEventListener("change", (event) => {
@@ -64,46 +70,51 @@ field<HTMLSelectElement>(form, "type").addEventListener("change", (event) => {
   if ((event.target as HTMLSelectElement).value === "credit" && !balanceMasked && balance.value.trim() === "") balance.value = "0.00";
 });
 
-for (const rows of [list, cardList]) rows.addEventListener("click", onRowAction);
+for (const rows of [list, cardList]) rows.addEventListener("click", onRowClick);
 
-async function onRowAction(event: Event): Promise<void> {
+async function onRowClick(event: Event): Promise<void> {
   const button = (event.target as Element).closest<HTMLButtonElement>("button[data-action]");
   if (!button) return;
   const id = button.dataset.id!;
 
   if (button.dataset.action === "pay") openPayForm(id);
 
-  if (button.dataset.action === "edit") {
+  if (button.dataset.action === "open") {
     const account = await db.accounts.get(id);
     if (!account) return;
     const balance = (await accountBalances()).get(id) ?? account.openingBalance;
+    resetForm();
     editingId = id;
     field(form, "name").value = account.name;
     field<HTMLSelectElement>(form, "type").value = account.type;
     showBalance(balance);
+    dialogTitle.textContent = "Edit account";
     submitButton.textContent = "Save changes";
-    cancelButton.hidden = false;
-    scrollToForm(form);
-  }
-
-  if (button.dataset.action === "delete") {
-    const used =
-      (await db.transactions.where("accountId").equals(id).count()) +
-      (await db.transactions.filter((t) => t.toAccountId === id).count());
-    if (used > 0) return void setMessage(`This account has ${used} transaction(s). Delete or move them first.`);
-    const bills = await db.bills.where("accountId").equals(id).count();
-    if (bills > 0) return void setMessage(`This account has ${bills} monthly bill(s). Delete or move them on the Bills tab first.`);
-    const account = await db.accounts.get(id);
-    if (!account) return;
-    await db.accounts.delete(id);
-    if (editingId === id) resetForm();
-    await render();
-    showUndoToast(`Deleted "${account.name}"`, async () => {
-      await db.accounts.put(account);
-      await render();
-    });
+    deleteButton.hidden = false;
+    accountPopup.open();
   }
 }
+
+// Delete lives in the edit pop-up. An account still in use stays, and the pop-up says why.
+deleteButton.addEventListener("click", async () => {
+  const id = editingId;
+  if (!id) return;
+  const used =
+    (await db.transactions.where("accountId").equals(id).count()) +
+    (await db.transactions.filter((t) => t.toAccountId === id).count());
+  if (used > 0) return setMessage(`This account has ${used} transaction(s). Delete or move them first.`);
+  const bills = await db.bills.where("accountId").equals(id).count();
+  if (bills > 0) return setMessage(`This account has ${bills} monthly bill(s). Delete or move them on the Bills tab first.`);
+  const account = await db.accounts.get(id);
+  if (!account) return;
+  await db.accounts.delete(id);
+  accountPopup.close();
+  await render();
+  showUndoToast(`Deleted "${account.name}"`, async () => {
+    await db.accounts.put(account);
+    await render();
+  });
+});
 
 // Paying a card is a transfer from another account, so the form lists every non-credit account to pay from.
 function openPayForm(cardId: string): void {
@@ -121,12 +132,10 @@ function openPayForm(cardId: string): void {
   const owed = amountOwed(balances.get(cardId) ?? 0);
   field(payForm, "amount").value = owed > 0 && !isPrivate() ? centsToInput(owed) : "";
   setMessage(sources.length === 0 ? "Add a checking, savings or cash account to pay from." : "", "error", "pay-message");
-  payCard.hidden = false;
-  scrollToForm(payCard);
+  payPopup.open();
 }
 
-function closePayForm(): void {
-  payCard.hidden = true;
+function resetPayForm(): void {
   payForm.reset();
   setMessage("", "error", "pay-message");
 }
@@ -136,8 +145,6 @@ field<HTMLSelectElement>(payForm, "cardId").addEventListener("change", (event) =
   const owed = amountOwed(balances.get((event.target as HTMLSelectElement).value) ?? 0);
   field(payForm, "amount").value = owed > 0 && !isPrivate() ? centsToInput(owed) : "";
 });
-
-$("#pay-cancel").addEventListener("click", closePayForm);
 
 payForm.addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -156,7 +163,7 @@ payForm.addEventListener("submit", async (event) => {
 
   const payment = cardPayment({ id: newId(), date, fromAccountId, cardId, cardName: card.name, amount, createdAt: nowStamp() });
   await db.transactions.add(payment);
-  closePayForm();
+  payPopup.close();
   await render();
   showUndoToast(`Paid ${isPrivate() ? "the card" : formatMoney(amount)} to "${card.name}"`, async () => {
     await db.transactions.delete(payment.id);
@@ -169,8 +176,9 @@ function resetForm(): void {
   balanceMasked = false;
   form.reset();
   field(form, "openingBalance").placeholder = "0.00";
+  dialogTitle.textContent = "Add account";
   submitButton.textContent = "Add account";
-  cancelButton.hidden = true;
+  deleteButton.hidden = true;
   setMessage("");
 }
 
@@ -186,19 +194,18 @@ async function render(): Promise<void> {
 function accountRow(account: Account): HTMLLIElement {
   const balance = balances.get(account.id) ?? account.openingBalance;
   const isCard = account.type === "credit";
+  // Tapping the row edits the account; a card also gets a Pay button beside it.
   return el(
     "li",
     { className: "row" },
-    el("div", { className: "row-actions" },
-      ...(isCard ? [rowAction("pay", account.id, "Pay", "Pay", account.name)] : []),
-      rowAction("edit", account.id, "Edit", "✎", account.name),
-      rowAction("delete", account.id, "Delete", "✕", account.name, true),
+    rowButton(account.id,
+      el("span", { className: "row-main" },
+        el("strong", {}, account.name),
+        el("span", { className: "muted" }, isCard ? (amountOwed(balance) > 0 ? "Balance owed" : "Nothing owed") : TYPE_LABELS[account.type]),
+      ),
+      el("span", { className: `amount ${balance < 0 ? "negative" : ""}` }, formatBalance(balance)),
     ),
-    el("div", { className: "row-main" },
-      el("strong", {}, account.name),
-      el("span", { className: "muted" }, isCard ? (amountOwed(balance) > 0 ? "Balance owed" : "Nothing owed") : TYPE_LABELS[account.type]),
-    ),
-    el("span", { className: `amount ${balance < 0 ? "negative" : ""}` }, formatBalance(balance)),
+    isCard && rowAction("pay", account.id, "Pay", "Pay", account.name),
   );
 }
 
@@ -207,10 +214,10 @@ function drawList(): void {
   const others = accounts.filter((a) => a.type !== "credit");
 
   list.replaceChildren(
-    ...(others.length ? others.map(accountRow) : [el("li", { className: "empty" }, "No accounts yet. Add your first one above.")]),
+    ...(others.length ? others.map(accountRow) : [el("li", { className: "empty" }, "No accounts yet. Tap Add account to add your first one.")]),
   );
   cardList.replaceChildren(
-    ...(cards.length ? cards.map(accountRow) : [el("li", { className: "empty" }, "No credit cards yet. Add one above with the type Credit card.")]),
+    ...(cards.length ? cards.map(accountRow) : [el("li", { className: "empty" }, "No credit cards yet. Tap Add account and choose the type Credit card.")]),
   );
 
   const owed = cards.reduce((sum, a) => sum + amountOwed(balances.get(a.id) ?? a.openingBalance), 0);

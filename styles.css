@@ -444,6 +444,36 @@ button:disabled {
   white-space: nowrap;
 }
 
+/* A row that opens its item: the whole row is one button. */
+.row-button {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 4px 8px;
+  width: 100%;
+  min-height: 52px;
+  padding: 8px 0;
+  font: inherit;
+  font-weight: 400;
+  color: inherit;
+  text-align: left;
+  background: none;
+  border-radius: 0;
+}
+
+.row-button:only-child {
+  grid-column: 1 / -1;
+}
+
+/* Pressed state, so a tap gets feedback before the pop-up opens. */
+.row-button:active {
+  background: var(--bg);
+}
+
+.row > button.link {
+  min-width: 44px;
+}
+
 /* Rows with actions put them on the left, so each row stays a single compact line. */
 .row:has(> .row-actions) {
   grid-template-columns: auto 1fr auto;
@@ -561,6 +591,103 @@ button:disabled {
 
 .restore-safety p:empty {
   display: none;
+}
+
+/* Pop-up forms (<dialog>): a bottom sheet on phones, a centred box on wider screens. */
+
+dialog.sheet {
+  width: 100%;
+  max-width: 560px;
+  max-height: calc(100dvh - 24px);
+  margin: auto auto 0;
+  padding: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  color: var(--text);
+  background: var(--surface);
+  border: none;
+  border-radius: var(--radius) var(--radius) 0 0;
+  box-shadow: 0 -4px 24px rgb(0 0 0 / 0.25);
+}
+
+dialog.sheet[open] {
+  animation: sheet-in 0.2s ease-out;
+}
+
+@keyframes sheet-in {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+}
+
+dialog.sheet::backdrop {
+  background: rgb(0 0 0 / 0.45);
+}
+
+/* The dialog is focused when it opens; the ring would just outline the whole sheet. */
+dialog.sheet:focus {
+  outline: none;
+}
+
+@media (min-width: 600px) {
+  dialog.sheet {
+    margin: auto;
+    border-radius: var(--radius);
+  }
+}
+
+/* The page behind an open pop-up doesn't scroll. */
+body:has(dialog[open]) {
+  overflow: hidden;
+}
+
+.sheet-body {
+  padding: 16px 16px calc(16px + env(safe-area-inset-bottom, 0px));
+}
+
+.sheet-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sheet-header h2 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.sheet-header button.link {
+  min-width: 44px;
+  color: var(--muted);
+  font-size: 1.1rem;
+}
+
+/* Delete sits apart from Save and Cancel, at the far end of the row. */
+.form-actions .push-end {
+  margin-left: auto;
+}
+
+/* The page's main Add button floats above the tab bar, within thumb reach. */
+.fab {
+  position: fixed;
+  right: 16px;
+  bottom: calc(var(--nav-height) + env(safe-area-inset-bottom, 0px) + 16px);
+  z-index: 1;
+  min-height: 48px;
+  padding: 0 20px;
+  border-radius: 999px;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 0.25);
+}
+
+/* Room below the last card so the floating button doesn't cover it, and the Undo toast sits above it. */
+body:has(.fab:not([hidden])) {
+  padding-bottom: calc(var(--nav-height) + env(safe-area-inset-bottom, 0px) + 80px);
+}
+
+body:has(.fab:not([hidden])) .toast {
+  bottom: calc(var(--nav-height) + env(safe-area-inset-bottom, 0px) + 76px);
 }
 
 /* Text for screen readers only. */

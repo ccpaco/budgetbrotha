@@ -120,10 +120,54 @@ export function formatDate(isoDate: string, options: { omitCurrentYear?: boolean
   return new Date(y, m - 1, d).toLocaleDateString(undefined, { month: "short", day: "numeric", ...(showYear && { year: "numeric" }) });
 }
 
-// An icon-only button for a list row. The label names the item, so a screen reader hears "Edit Costco"
-// instead of the same bare "Edit" on every row.
+// A small button beside a list row. The label names the item, so a screen reader hears "Pay Visa"
+// instead of the same bare "Pay" on every row.
 export function rowAction(action: string, id: string, label: string, glyph: string, subject: string, danger = false): HTMLButtonElement {
   return el("button", { type: "button", className: danger ? "link danger" : "link", title: label, ariaLabel: `${label} ${subject}`, dataset: { action, id } }, glyph);
+}
+
+// A list row that is itself one button: tapping anywhere on it opens the item for editing.
+// Children must be phrasing content (spans, strong), since they sit inside a <button>.
+export function rowButton(id: string, ...children: Child[]): HTMLButtonElement {
+  return el("button", { type: "button", className: "row-button", dataset: { action: "open", id } }, ...children);
+}
+
+export interface Popup {
+  open(): void;
+  close(): void;
+}
+
+// Pop-up forms are native <dialog>s opened with showModal(). The browser traps focus inside, closes them on
+// Escape and the Android back gesture, and returns focus to the button that opened them. This adds closing
+// from any [data-close] button and from a tap on the backdrop, and runs onClose however the dialog closed,
+// so the page can reset its form.
+export function popup(dialog: HTMLDialogElement, onClose: () => void): Popup {
+  // The dialog box has no padding of its own, so a click whose target is the dialog landed on the backdrop.
+  // Both ends of the click must be there: a drag that starts in a field and ends outside shouldn't close it.
+  let pressedBackdrop = false;
+  dialog.addEventListener("pointerdown", (event) => {
+    pressedBackdrop = event.target === dialog;
+  });
+  dialog.addEventListener("click", (event) => {
+    const target = event.target as Element;
+    if ((target === dialog && pressedBackdrop) || target.closest("[data-close]")) dialog.close();
+  });
+  // The close event arrives a moment after close(). If the pop-up was reopened in between (a quick tap on
+  // another row), resetting now would wipe the item that was just loaded.
+  dialog.addEventListener("close", () => {
+    if (!dialog.open) onClose();
+  });
+  return {
+    open() {
+      if (!dialog.open) dialog.showModal();
+      // Focus the dialog itself rather than its first field, so a phone doesn't throw up the keyboard
+      // over a form the user may only want to read.
+      dialog.focus();
+    },
+    close() {
+      dialog.close();
+    },
+  };
 }
 
 // Brings the form into view when an item is picked for editing, without animating for people who asked for less motion.

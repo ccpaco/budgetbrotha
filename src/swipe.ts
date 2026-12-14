@@ -38,7 +38,8 @@ export function enableSwipeNavigation(): void {
     "touchstart",
     (event) => {
       const target = event.target as Element;
-      const ignore = event.touches.length !== 1 || target.closest("input, select, textarea") || scrollsHorizontally(target);
+      // A swipe inside an open pop-up belongs to the pop-up, not the page behind it.
+      const ignore = event.touches.length !== 1 || target.closest("input, select, textarea, dialog") || scrollsHorizontally(target);
       start = ignore ? null : { x: event.touches[0].clientX, y: event.touches[0].clientY };
     },
     { passive: true },
