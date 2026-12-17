@@ -39,14 +39,15 @@ You can also create a bill while adding a transaction: tick **Repeats monthly**.
 
 ## 3. Create categories
 
-The app comes with starter categories, such as Food with Groceries and Dining Out under it, so you can skip this step and come back later.
+The app comes with starter categories, such as Groceries and Dining Out in a Food group, so you can skip this step and come back later.
 
-Purchase categories have two levels: a **parent** (Food) and **subcategories** under it (Groceries). Each subcategory has a **budget type**: Need, Want or Investment. Income categories have one level.
+Every category belongs to a **group**, which keeps similar categories together (Groceries and Dining Out in Food). Groups only organize: you always pick a category, never a group. Purchase and income categories have their own groups. A purchase category can also have a **budget type**: Need, Want or Investment.
 
-- **Add a category:** open the **Categories** tab, tap **+ Add category**, and enter a **Name**. Under **Used for**, choose Purchases or Income. Leave **Parent category** empty for a top-level category, then tap **Add category**.
-- **Add a subcategory:** tap the parent category in the list, then tap **Add subcategory**. Enter a name, choose its **Budget type**, and tap **Add subcategory**.
+- **Add a category:** open the **Categories** tab and tap **+ Add category**. Under **Used for**, choose Purchases or Income. Pick a **Group**, or choose **New group…** and name it. Enter a **Name**, optionally pick a **Budget type**, and tap **Add category**.
+- **Move a category to another group:** tap the category, pick a different **Group**, and tap **Save changes**.
+- **Rename or delete a group:** tap the group's name in the list. Tap **Add category** there to add one straight into that group.
 
-A category that's still in use can't be deleted. The form tells you what to move first.
+A category that's still in use can't be deleted, and neither can a group that still has categories. The form tells you what to move first.
 
 ## 4. Add a transaction
 
@@ -57,7 +58,7 @@ A category that's still in use can't be deleted. The form tells you what to move
    - **Transfer**: money moved between two of your accounts, such as savings to checking. Transfers don't count as spending or income.
 3. Enter the **Amount** and check the **Date**. It starts at today.
 4. Pick the **Account**. For a transfer, pick both the **From account** and the **To account**.
-5. For a purchase or income, pick a **Category**, and a **Subcategory** if there is one.
+5. For a purchase or income, pick a **Category**. The list is sorted into its groups.
 6. Add a **Description**, such as "Costco", so you'll recognize it later.
 7. Tap **Add transaction**.
 

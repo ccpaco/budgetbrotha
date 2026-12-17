@@ -291,6 +291,154 @@ main {
   background: var(--brand);
 }
 
+/* Chart colour slots, in a fixed order checked for colour-blind separation in both modes. Light mode's paler
+   slots sit under 3:1 against the card, so every chart that uses them also names each slice in a legend. */
+:root {
+  --series-1: #257de0;
+  --series-2: #f47230;
+  --series-3: #00b894;
+  --series-4: #f2a600;
+  --series-5: #ee7fac;
+  --series-6: #008a17;
+  --series-7: #6a4ce2;
+  --series-8: #ec4647;
+  --series-other: #9aa1a9;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --series-1: #338ced;
+    --series-2: #e76624;
+    --series-3: #00a888;
+    --series-4: #d28e05;
+    --series-5: #e24d8b;
+    --series-6: #0aac23;
+    --series-7: #9887ef;
+    --series-8: #eb6263;
+    --series-other: #646b73;
+  }
+}
+
+/* A two-way switch, such as Default / Doughnut. */
+.segmented {
+  display: inline-flex;
+  margin: 4px 0 8px;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.segmented button {
+  position: relative;
+  min-height: 36px;
+  padding: 0 14px;
+  color: var(--muted);
+  background: transparent;
+  font-size: 0.875rem;
+}
+
+/* Keeps the 44px tap height while the switch looks compact. */
+.segmented button::after {
+  content: "";
+  position: absolute;
+  inset: -4px 0;
+}
+
+.segmented button[aria-pressed="true"] {
+  color: var(--brand-text);
+  background: var(--brand);
+}
+
+.doughnut-chart {
+  display: block;
+  width: min(220px, 70%);
+  margin: 8px auto 12px;
+}
+
+.doughnut-track {
+  fill: none;
+  stroke: var(--border);
+  stroke-width: 16;
+}
+
+.doughnut-slice {
+  fill: none;
+  stroke: var(--slot);
+  stroke-width: 16;
+  cursor: pointer;
+  transition: opacity 0.15s;
+}
+
+.doughnut-slice.dim,
+.doughnut-legend .row.dim {
+  opacity: 0.35;
+}
+
+.doughnut-value {
+  fill: var(--text);
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-anchor: middle;
+}
+
+.doughnut-caption {
+  fill: var(--muted);
+  font-size: 7px;
+  text-anchor: middle;
+}
+
+.legend-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.legend-name strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.swatch {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  background: var(--slot);
+}
+
+.s1 { --slot: var(--series-1); }
+.s2 { --slot: var(--series-2); }
+.s3 { --slot: var(--series-3); }
+.s4 { --slot: var(--series-4); }
+.s5 { --slot: var(--series-5); }
+.s6 { --slot: var(--series-6); }
+.s7 { --slot: var(--series-7); }
+.s8 { --slot: var(--series-8); }
+.other { --slot: var(--series-other); }
+
+/* What "Other" holds, opened under its legend row and indented past the swatch. */
+.other-breakdown {
+  padding: 0 0 4px 20px;
+  border-bottom: 1px solid var(--border);
+}
+
+.other-breakdown .row {
+  padding: 8px 0;
+}
+
+.other-breakdown strong {
+  font-weight: 600;
+}
+
+/* The percent sits under the name, lined up with it past the swatch. */
+.legend-item .row-main > .muted {
+  padding-left: 20px;
+  font-size: 0.875rem;
+}
+
 /* Forms */
 
 .form {
@@ -302,6 +450,25 @@ main {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
   gap: 12px;
+}
+
+/* Category pop-up: Name on its own row, then Used for, Group and Budget type side by side. Group gets the
+   most room because group names run longest ("Savings & Investing"); "Purchases" and "Investment" need about
+   7rem with the select arrow. On a phone, Budget type wraps under Used for. */
+.category-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr);
+  gap: 12px;
+}
+
+.category-fields .span-all {
+  grid-column: 1 / -1;
+}
+
+@media (min-width: 480px) {
+  .category-fields {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) minmax(0, 1fr);
+  }
 }
 
 label {
@@ -503,9 +670,22 @@ button:disabled {
   width: 100%;
 }
 
-/* Subcategories sit indented under their parent. */
+/* Categories sit indented under their group's header row. */
 .row.sub {
   padding-left: 28px;
+}
+
+.row.group strong {
+  font-size: 1.05rem;
+}
+
+/* The header for categories whose group is missing; not tappable, so it is a plain label. */
+.group-label {
+  display: grid;
+  align-items: center;
+  min-height: 52px;
+  padding: 8px 0;
+  grid-column: 1 / -1;
 }
 
 .row-main .tag.bucket {

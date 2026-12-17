@@ -55,7 +55,7 @@ Every page has the same shell: a header with the **Hide accounts** toggle, a `<m
 | `accounts.html` | `accounts.ts` | Add, edit and delete accounts; pay a credit card (a transfer). |
 | `transactions.html` | `transactions.ts` | Paged history (50 rows at a time); add, edit and delete transactions; "Repeats monthly" creates a bill. |
 | `bills.html` | `bills.ts` | Add, edit, pause, resume and delete monthly bills. |
-| `categories.html` | `categories.ts` | Add, edit and delete categories; add subcategories under a parent. |
+| `categories.html` | `categories.ts` | Add, edit and delete categories; create, rename and delete the groups they sit in. |
 
 ### Shared modules
 
@@ -65,7 +65,7 @@ Every page has the same shell: a header with the **Hide accounts** toggle, a `<m
 | `swipe.ts` | Swipe left or right to change tabs. Ignores swipes from screen edges (the system back gesture), inside inputs and pop-ups, and while a form has unsaved input. |
 | `pickers.ts` | Fills the account and category `<select>`s used by several forms. |
 | `db.ts` | The Dexie database, record types, the bill-posting engine, and the export/restore transactions. |
-| `balances.ts`, `billing.ts`, `payments.ts`, `categoryTree.ts`, `dates.ts` | Pure logic with no DOM and no Dexie, so it can be unit-tested in Node. |
+| `balances.ts`, `billing.ts`, `payments.ts`, `categoryTree.ts`, `spending.ts`, `dates.ts` | Pure logic with no DOM and no Dexie, so it can be unit-tested in Node. |
 | `backup.ts` | The backup file format and the validator that checks a file before restore. Also pure. |
 | `backupPanel.ts` | The Backup & restore card's UI. |
 
@@ -73,7 +73,7 @@ Every page has the same shell: a header with the **Hide accounts** toggle, a `<m
 
 - **Lists and pop-up forms.** Each list row is a single `<button class="row-button">` (from `rowButton`). Tapping it opens that item in a pop-up form with its fields, Save, Cancel and Delete. The page's main **Add** button (`.fab`) floats above the tab bar and opens the same pop-up empty. A credit card row also carries a **Pay** button beside it.
 - **Pop-ups** are native `<dialog class="sheet">` elements opened with `showModal()`, wrapped by `popup()` in `ui.ts`. The browser traps focus inside, closes on Escape and the Android back gesture, and returns focus to the button that opened it. `popup()` adds closing from any `[data-close]` button or a backdrop tap, and calls the page's reset function however the dialog closed. On phones the dialog is a bottom sheet; from 600px wide it is centred.
-- **Deletes** happen at once and show an Undo toast (`showUndoToast`) rather than a confirm dialog. Deleting something still in use (an account with transactions, a category with subcategories) is refused, with the reason shown in the pop-up.
+- **Deletes** happen at once and show an Undo toast (`showUndoToast`) rather than a confirm dialog. Deleting something still in use (an account with transactions, a group with categories) is refused, with the reason shown in the pop-up.
 - **Rendering** builds elements with `el()`, which only sets properties and `textContent`. Nothing uses `innerHTML`, so user-entered text can't inject markup.
 - **Collapsible cards**: add `data-collapsible` to a `.card` whose first child is an `<h2>`. The heading becomes a toggle button and the state is remembered per page in `localStorage`.
 - **Hide accounts** masks balances (`formatBalance`) and is stored in `localStorage`. Pages redraw through `onPrivacyChange`.
@@ -103,7 +103,7 @@ To change the schema, add a new `db.version(n + 1)` rather than editing an exist
 - **IDs** are `crypto.randomUUID()`, except transactions posted by a bill (see below).
 - **Balances** use a snapshot model (`balances.ts`). An account stores the balance the user typed (`openingBalance`) and when they typed it (`balanceAsOf`). The current balance is that figure plus the transactions recorded after it. Editing the balance re-bases the account, so older transactions aren't counted twice. Accounts and Home show the same figure.
 - **Credit cards** are accounts of type `credit`. They start at 0 and go negative as you charge them. A payment is a `transfer` from another account to the card (`payments.ts`), so it is neither income nor spending.
-- **Categories** are two levels deep for purchases: a parent and its subcategories, and every subcategory has a budget `bucket`. Income categories are flat. A transaction's `categoryId` points at the most specific category chosen. Home rolls subcategories up into their parent (`categoryTree.ts`).
+- **Categories** each belong to a **category group** (`categoryGroups` table; `Category.groupId`, required, always a group of the same kind). Groups only organize and never nest: transactions and bills point at categories, never at groups. Purchase categories may have a budget `bucket`. Home totals spending per category (`spending.ts`) and shows it as bars or a doughnut; the choice is kept in `localStorage`. Database version 3 and backup format 2 replaced the older parent/subcategory tree; `groupLegacyCategories` converts old data (each parent with subcategories becomes a group, everything else goes into a "General" group).
 - **Monthly bills** are rules, not transactions. Whenever the database opens, `postDueBills()` (on Dexie's `ready` event) records every month that has come due since `lastPostedMonth`, catching up missed months. Posted transactions get the id `<billId>:YYYY-MM`, so a month can never post twice, even from two open tabs. Editing a posted transaction changes only that month; editing the bill changes future months.
 
 ### Data transfer: backup and restore

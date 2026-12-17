@@ -1,9 +1,11 @@
 // Backup file format and the validator for restoring one. Pure and Dexie-free (type imports only) so it can be
 // unit-tested with `npm test`. A backup file is untrusted input: see features/backup-restore-plan.md.
-import type { Account, AccountType, Bill, Bucket, Category, Transaction, TransactionType, TxType } from "./db.js";
+import type { Account, AccountType, Bill, Bucket, Category, CategoryGroup, Transaction, TransactionType, TxType } from "./db.js";
+import { groupLegacyCategories, type LegacyCategory } from "./categoryTree.js";
 
 export const BACKUP_APP = "BudgetBrotha";
-export const BACKUP_FORMAT = 1;
+// Format 2 added categoryGroups and replaced a category's parentId with groupId.
+export const BACKUP_FORMAT = 2;
 // Sized for MAX_RECORDS: 200,000 transactions take roughly 45 MB as compact JSON.
 export const MAX_BACKUP_BYTES = 64 * 1024 * 1024;
 export const NAME_MAX = 100;
@@ -11,12 +13,13 @@ export const DESCRIPTION_MAX = 500;
 // ±$10B in cents.
 export const MAX_CENTS = 1_000_000_000_000;
 // Per-table record limits, so an oversized file can't freeze the app.
-export const MAX_RECORDS = { accounts: 1000, categories: 1000, transactions: 200_000, bills: 1000 } as const;
+export const MAX_RECORDS = { accounts: 1000, categoryGroups: 1000, categories: 1000, transactions: 200_000, bills: 1000 } as const;
 // Errors listed before the rest are summarized as "…and N more problems."
 export const MAX_ERRORS = 20;
 
 export interface BackupData {
   accounts: Account[];
+  categoryGroups: CategoryGroup[];
   categories: Category[];
   transactions: Transaction[];
   bills: Bill[];
@@ -33,7 +36,7 @@ export type BackupCounts = Record<keyof BackupData, number>;
 
 export type BackupResult = { ok: true; backup: BackupFile; counts: BackupCounts } | { ok: false; errors: string[] };
 
-const TABLES = ["accounts", "categories", "transactions", "bills"] as const;
+const TABLES = ["accounts", "categoryGroups", "categories", "transactions", "bills"] as const;
 
 // Copies an array of records without trusting its shape: export must not fail on odd stored data.
 function copyRecords<T>(records: unknown): T[] {
@@ -50,6 +53,7 @@ export function createBackup(data: BackupData, exportedAt: string): BackupFile {
     exportedAt,
     data: {
       accounts: copyRecords<Account>(d.accounts),
+      categoryGroups: copyRecords<CategoryGroup>(d.categoryGroups),
       categories: copyRecords<Category>(d.categories),
       transactions: copyRecords<Transaction>(d.transactions),
       bills: copyRecords<Bill>(d.bills),
@@ -229,6 +233,16 @@ function readAccount(rec: Obj, path: string, p: Problems, ids: Set<string>): Acc
   return out;
 }
 
+function readCategoryGroup(rec: Obj, path: string, p: Problems, ids: Set<string>): CategoryGroup {
+  const id = field(rec, "id", path, p, isUuid, R.uuid);
+  trackId(ids, id, path, p);
+  return {
+    id,
+    name: field(rec, "name", path, p, isName, R.name),
+    kind: field(rec, "kind", path, p, isTxType, R.txType),
+  } as CategoryGroup;
+}
+
 function readCategory(rec: Obj, path: string, p: Problems, ids: Set<string>): Category {
   const id = field(rec, "id", path, p, isUuid, R.uuid);
   trackId(ids, id, path, p);
@@ -236,7 +250,22 @@ function readCategory(rec: Obj, path: string, p: Problems, ids: Set<string>): Ca
     id,
     name: field(rec, "name", path, p, isName, R.name),
     kind: field(rec, "kind", path, p, isTxType, R.txType),
+    groupId: field(rec, "groupId", path, p, isUuid, R.uuid),
   } as Category;
+  const bucket = field(rec, "bucket", path, p, isBucket, R.bucket, true);
+  if (bucket !== undefined) out.bucket = bucket;
+  return out;
+}
+
+// A category from a format 0 or 1 file, which nested categories with parentId instead of using groups.
+function readLegacyCategory(rec: Obj, path: string, p: Problems, ids: Set<string>): LegacyCategory {
+  const id = field(rec, "id", path, p, isUuid, R.uuid);
+  trackId(ids, id, path, p);
+  const out = {
+    id,
+    name: field(rec, "name", path, p, isName, R.name),
+    kind: field(rec, "kind", path, p, isTxType, R.txType),
+  } as LegacyCategory;
   const parentId = field(rec, "parentId", path, p, isUuid, R.uuid, true);
   if (parentId !== undefined) out.parentId = parentId;
   const bucket = field(rec, "bucket", path, p, isBucket, R.bucket, true);
@@ -300,13 +329,12 @@ function readTable<T>(name: string, rows: unknown[], p: Problems, read: (rec: Ob
 // Integrity across records. Runs on the rebuilt records; fields that failed their own check are undefined and skipped.
 
 // References match ids exactly, as IndexedDB does; duplicate ids were already rejected case-insensitively.
-function checkReferences(data: BackupData, p: Problems): void {
-  const accounts = new Set<string>();
-  for (const a of data.accounts) if (a.id !== undefined) accounts.add(a.id);
-  const categories = new Map<string, Category>();
-  for (const c of data.categories) if (c.id !== undefined && !categories.has(c.id)) categories.set(c.id, c);
+// The parent/subcategory rules of format 0 and 1 files, checked before the categories are converted into groups.
+function checkLegacyCategories(legacy: LegacyCategory[], p: Problems): void {
+  const categories = new Map<string, LegacyCategory>();
+  for (const c of legacy) if (c.id !== undefined && !categories.has(c.id)) categories.set(c.id, c);
 
-  data.categories.forEach((c, i) => {
+  legacy.forEach((c, i) => {
     const path = `categories[${i}]`;
     if (c.parentId === undefined) {
       if (c.bucket !== undefined) p.add(`${path}.bucket`, "is only allowed on a subcategory");
@@ -322,6 +350,24 @@ function checkReferences(data: BackupData, p: Problems): void {
     else if (parent.parentId !== undefined) p.add(`${path}.parentId`, "must be a top-level category (subcategories are one level deep)");
     else if (parent.kind !== undefined && parent.kind !== "expense") p.add(`${path}.parentId`, "must be an expense category");
     if (c.kind !== undefined && c.kind !== "expense") p.add(`${path}.kind`, "must be expense for a subcategory");
+  });
+}
+
+function checkReferences(data: BackupData, p: Problems): void {
+  const accounts = new Set<string>();
+  for (const a of data.accounts) if (a.id !== undefined) accounts.add(a.id);
+  const groups = new Map<string, CategoryGroup>();
+  for (const g of data.categoryGroups) if (g.id !== undefined && !groups.has(g.id)) groups.set(g.id, g);
+  const categories = new Map<string, Category>();
+  for (const c of data.categories) if (c.id !== undefined && !categories.has(c.id)) categories.set(c.id, c);
+
+  data.categories.forEach((c, i) => {
+    const path = `categories[${i}]`;
+    if (c.bucket !== undefined && c.kind !== undefined && c.kind !== "expense") p.add(`${path}.bucket`, "is only allowed on an expense category");
+    if (c.groupId === undefined) return;
+    const group = groups.get(c.groupId);
+    if (!group) p.add(`${path}.groupId`, "doesn't match any category group in the file");
+    else if (c.kind !== undefined && group.kind !== undefined && group.kind !== c.kind) p.add(`${path}.groupId`, "must be a group of the same kind as the category");
   });
 
   const checkCategory = (path: string, categoryId: string | undefined, type: string | undefined) => {
@@ -377,6 +423,22 @@ const upgrades: Record<number, (file: Obj) => Obj> = {
       bills: Object.hasOwn(file, "bills") ? file.bills : undefined,
     },
   }),
+  // Format 1 had no category groups. Its categories are converted after they pass the format 1 checks.
+  1: (file) => {
+    const data = isObject(file.data) ? file.data : undefined;
+    return {
+      app: file.app,
+      format: 2,
+      exportedAt: file.exportedAt,
+      data: data && {
+        accounts: Object.hasOwn(data, "accounts") ? data.accounts : undefined,
+        categoryGroups: [],
+        categories: Object.hasOwn(data, "categories") ? data.categories : undefined,
+        transactions: Object.hasOwn(data, "transactions") ? data.transactions : undefined,
+        bills: Object.hasOwn(data, "bills") ? data.bills : undefined,
+      },
+    };
+  },
 };
 
 const fail = (...errors: string[]): BackupResult => ({ ok: false, errors });
@@ -407,6 +469,7 @@ export function parseBackup(text: string): BackupResult {
   }
   if (format > BACKUP_FORMAT) return fail("This backup was made by a newer version of BudgetBrotha. Update the app, then try again.");
 
+  const legacy = format < 2;
   let file: Obj = parsed;
   for (let f = format; f < BACKUP_FORMAT; f++) file = upgrades[f](file);
 
@@ -426,12 +489,22 @@ export function parseBackup(text: string): BackupResult {
   }
   if (p.total > 0) return fail(...p.result());
 
-  const clean: BackupData = {
-    accounts: readTable("accounts", rows.accounts, p, readAccount),
-    categories: readTable("categories", rows.categories, p, readCategory),
-    transactions: readTable("transactions", rows.transactions, p, readTransaction),
-    bills: readTable("bills", rows.bills, p, readBill),
-  };
+  const accounts = readTable("accounts", rows.accounts, p, readAccount);
+  let categoryGroups = readTable("categoryGroups", rows.categoryGroups, p, readCategoryGroup);
+  let categories: Category[];
+  const transactions = readTable("transactions", rows.transactions, p, readTransaction);
+  const bills = readTable("bills", rows.bills, p, readBill);
+  if (legacy) {
+    const legacyCategories = readTable("categories", rows.categories, p, readLegacyCategory);
+    checkLegacyCategories(legacyCategories, p);
+    if (p.total > 0) return fail(...p.result());
+    const used = new Set<string>();
+    for (const r of [...transactions, ...bills]) if (r.categoryId !== undefined) used.add(r.categoryId);
+    ({ groups: categoryGroups, categories } = groupLegacyCategories(legacyCategories, used, () => crypto.randomUUID()));
+  } else {
+    categories = readTable("categories", rows.categories, p, readCategory);
+  }
+  const clean: BackupData = { accounts, categoryGroups, categories, transactions, bills };
   checkReferences(clean, p);
   if (p.total > 0) return fail(...p.result());
 
@@ -440,6 +513,7 @@ export function parseBackup(text: string): BackupResult {
     backup: { app: BACKUP_APP, format: BACKUP_FORMAT, exportedAt: file.exportedAt as string, data: clean },
     counts: {
       accounts: clean.accounts.length,
+      categoryGroups: clean.categoryGroups.length,
       categories: clean.categories.length,
       transactions: clean.transactions.length,
       bills: clean.bills.length,

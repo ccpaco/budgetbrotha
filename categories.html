@@ -49,8 +49,8 @@
         <h2 id="category-dialog-title">Add category</h2>
         <button type="button" class="link" data-close aria-label="Close">✕</button>
       </div>
-      <div class="form-grid">
-        <label>Name
+      <div class="category-fields">
+        <label class="span-all">Name
           <input name="name" maxlength="100" autocomplete="off" enterkeyhint="done" placeholder="e.g. Groceries" required>
         </label>
         <label>Used for
@@ -59,25 +59,49 @@
             <option value="income">Income</option>
           </select>
         </label>
-        <label id="parent-row">Parent category
-          <select name="parentId"></select>
+        <label>Group
+          <select name="groupId"></select>
         </label>
-        <label id="bucket-row" hidden>Budget type
+        <label id="bucket-row">Budget type
           <select name="bucket">
-            <option value="">Choose one</option>
+            <option value="">None</option>
             <option value="need">Need</option>
             <option value="want">Want</option>
             <option value="investment">Investment</option>
           </select>
         </label>
+        <label id="new-group-row" class="span-all" hidden>New group name
+          <input name="newGroupName" maxlength="100" autocomplete="off" enterkeyhint="next" placeholder="e.g. Food">
+        </label>
       </div>
-      <small class="muted">Leave the parent empty for a top-level category. Pick a parent to make this a subcategory, which also gets a budget type.</small>
+      <small class="muted">Groups keep similar categories together, like Food or Housing. Tap a group's name in the list to rename or delete it.</small>
       <p id="form-message" class="form-message" role="alert"></p>
       <div class="form-actions">
         <button id="submit-button" type="submit">Add category</button>
         <button type="button" class="secondary" data-close>Cancel</button>
-        <button id="add-sub-button" type="button" class="secondary" hidden>Add subcategory</button>
         <button id="delete-button" type="button" class="danger push-end" hidden>Delete</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="group-dialog" class="sheet" aria-labelledby="group-dialog-title" tabindex="-1">
+    <form id="group-form" class="form sheet-body" novalidate>
+      <div class="sheet-header">
+        <h2 id="group-dialog-title">Edit group</h2>
+        <button type="button" class="link" data-close aria-label="Close">✕</button>
+      </div>
+      <div class="form-grid">
+        <label>Group name
+          <input name="name" maxlength="100" autocomplete="off" enterkeyhint="done" placeholder="e.g. Food" required>
+        </label>
+      </div>
+      <small id="group-kind-note" class="muted"></small>
+      <p id="group-form-message" class="form-message" role="alert"></p>
+      <div class="form-actions">
+        <button type="submit">Save changes</button>
+        <button type="button" class="secondary" data-close>Cancel</button>
+        <button id="group-add-category" type="button" class="secondary">Add category</button>
+        <button id="group-delete-button" type="button" class="danger push-end">Delete</button>
       </div>
     </form>
   </dialog>

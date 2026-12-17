@@ -57,7 +57,12 @@
 
     <section class="card" data-collapsible>
       <h2>Spending by category</h2>
+      <div id="spending-view" class="segmented" role="group" aria-label="Chart style" hidden>
+        <button type="button" data-view="default" aria-pressed="true">Default</button>
+        <button type="button" data-view="doughnut" aria-pressed="false">Doughnut</button>
+      </div>
       <ul id="spending-summary" class="list"></ul>
+      <div id="spending-doughnut" class="doughnut" hidden></div>
     </section>
 
     <section id="backup-card" class="card backup" aria-labelledby="backup-heading" data-collapsible>

@@ -19,16 +19,22 @@ const FOOD = uuid(10);
 const GROC = uuid(11);
 const PAY = uuid(12);
 const RENT_BILL = uuid(20);
+const FOOD_GROUP = uuid(40);
+const INCOME_GROUP = uuid(41);
 
 const sample = () => ({
   accounts: [
     { id: CHK, name: "Checking", type: "checking", openingBalance: 250000, balanceAsOf: "2026-11-01T09:30:00.000", createdAt: "2026-10-01T08:00:00.000" },
     { id: VISA, name: "Visa", type: "credit", openingBalance: -30000, createdAt: "2026-10-01T08:01:00.000" },
   ],
+  categoryGroups: [
+    { id: FOOD_GROUP, name: "Food", kind: "expense" },
+    { id: INCOME_GROUP, name: "Income", kind: "income" },
+  ],
   categories: [
-    { id: FOOD, name: "Food", kind: "expense" },
-    { id: GROC, name: "Groceries", kind: "expense", parentId: FOOD, bucket: "need" },
-    { id: PAY, name: "Paycheck", kind: "income" },
+    { id: FOOD, name: "Dining Out", kind: "expense", groupId: FOOD_GROUP },
+    { id: GROC, name: "Groceries", kind: "expense", groupId: FOOD_GROUP, bucket: "need" },
+    { id: PAY, name: "Paycheck", kind: "income", groupId: INCOME_GROUP },
   ],
   transactions: [
     { id: uuid(30), date: "2026-11-03", type: "expense", amount: 4599, accountId: VISA, categoryId: GROC, description: "Weekly shop", createdAt: "2026-11-03T18:00:00.000" },
@@ -41,7 +47,20 @@ const sample = () => ({
   ],
 });
 
-const fileText = (data, extra = {}) => JSON.stringify({ app: "BudgetBrotha", format: 1, exportedAt: "2026-12-13T10:00:00.000", data, ...extra });
+// The same data as it was stored before category groups: Food was a parent category with Groceries under it.
+const legacySample = () => {
+  const { categoryGroups, ...rest } = sample();
+  return {
+    ...rest,
+    categories: [
+      { id: FOOD, name: "Food", kind: "expense" },
+      { id: GROC, name: "Groceries", kind: "expense", parentId: FOOD, bucket: "need" },
+      { id: PAY, name: "Paycheck", kind: "income" },
+    ],
+  };
+};
+
+const fileText = (data, extra = {}) => JSON.stringify({ app: "BudgetBrotha", format: BACKUP_FORMAT, exportedAt: "2026-12-13T10:00:00.000", data, ...extra });
 
 // Returns the errors for a file built from sample() after `mutate` changes it; fails if the file was accepted.
 function errorsFor(mutate) {
@@ -75,7 +94,7 @@ test("a backup round-trips through serialize and parse unchanged", () => {
   const result = parseBackup(serializeBackup(backup));
   assert.ok(result.ok, JSON.stringify(result.errors));
   assert.deepEqual(result.backup, { app: "BudgetBrotha", format: BACKUP_FORMAT, exportedAt: "2026-12-13T10:00:00.000", data: sample() });
-  assert.deepEqual(result.counts, { accounts: 2, categories: 3, transactions: 4, bills: 1 });
+  assert.deepEqual(result.counts, { accounts: 2, categoryGroups: 2, categories: 3, transactions: 4, bills: 1 });
   // Absent optional fields stay absent rather than becoming undefined keys.
   assert.equal(Object.hasOwn(result.backup.data.accounts[1], "balanceAsOf"), false);
   assert.equal(Object.hasOwn(result.backup.data.transactions[1], "createdAt"), false);
@@ -96,13 +115,65 @@ test("serializeBackup is compact JSON", () => {
   assert.equal(serializeBackup(backup), JSON.stringify(backup));
 });
 
+// Groups made while converting an old file get fresh ids, so compare them by name.
+function groupNames(data) {
+  const groups = new Map(data.categoryGroups.map((g) => [g.id, g]));
+  return data.categories.map((c) => [c.name, groups.get(c.groupId)?.name, groups.get(c.groupId)?.kind]);
+}
+
 test("a legacy file from the old Home export is upgraded and accepted", () => {
-  const legacy = { app: "BudgetBrotha", exportedAt: "2026-12-01T15:04:05.678Z", ...sample() };
+  const legacy = { app: "BudgetBrotha", exportedAt: "2026-12-01T15:04:05.678Z", ...legacySample() };
   const result = parseBackup(JSON.stringify(legacy, null, 2));
   assert.ok(result.ok, JSON.stringify(result.errors));
   assert.equal(result.backup.format, BACKUP_FORMAT);
   assert.equal(result.backup.exportedAt, "2026-12-01T15:04:05.678Z");
-  assert.deepEqual(result.backup.data, sample());
+  assert.deepEqual(result.backup.data.transactions, sample().transactions);
+});
+
+test("a format 1 file's categories are converted into groups", () => {
+  const result = parseBackup(fileText(legacySample(), { format: 1 }));
+  assert.ok(result.ok, JSON.stringify(result.errors));
+  // Food had a subcategory, so it becomes a group; nothing points at Food itself, so it isn't kept as a category.
+  // Paycheck had no parent, so it goes into a General income group.
+  assert.deepEqual(groupNames(result.backup.data), [
+    ["Groceries", "Food", "expense"],
+    ["Paycheck", "General", "income"],
+  ]);
+  assert.equal(result.backup.data.categories[0].id, GROC);
+  assert.equal(result.backup.data.categories[0].bucket, "need");
+  assert.equal(result.counts.categoryGroups, 2);
+});
+
+test("a format 1 parent category that transactions use stays as a category in its group", () => {
+  const data = legacySample();
+  data.transactions[0].categoryId = FOOD;
+  const result = parseBackup(fileText(data, { format: 1 }));
+  assert.ok(result.ok, JSON.stringify(result.errors));
+  assert.deepEqual(groupNames(result.backup.data), [
+    ["Food", "Food", "expense"],
+    ["Groceries", "Food", "expense"],
+    ["Paycheck", "General", "income"],
+  ]);
+});
+
+test("a format 1 file still has its subcategory rules enforced", () => {
+  const legacyErrors = (mutate) => {
+    const data = legacySample();
+    mutate(data);
+    const result = parseBackup(fileText(data, { format: 1 }));
+    assert.equal(result.ok, false);
+    return result.errors;
+  };
+  const rejectedAt = (mutate, location) => {
+    const errors = legacyErrors(mutate);
+    assert.ok(errors.some((e) => e.startsWith(location)), `expected an error at ${location}, got ${JSON.stringify(errors)}`);
+  };
+  // A sub of a sub, missing bucket, parent missing, self-parent, income parent.
+  rejectedAt((d) => d.categories.push({ id: uuid(13), name: "Organic", kind: "expense", parentId: GROC, bucket: "want" }), "categories[3].parentId");
+  rejectedAt((d) => delete d.categories[1].bucket, "categories[1].bucket");
+  rejectedAt((d) => (d.categories[1].parentId = uuid(404)), "categories[1].parentId");
+  rejectedAt((d) => (d.categories[0].parentId = FOOD), "categories[0].parentId");
+  rejectedAt((d) => (d.categories[1].parentId = PAY), "categories[1].parentId");
 });
 
 test("a file from a newer version is rejected", () => {
@@ -141,7 +212,7 @@ test("files that aren't BudgetBrotha backups are rejected", () => {
 });
 
 test("oversize text is rejected without parsing", () => {
-  const text = " ".repeat(MAX_BACKUP_BYTES - 10) + fileText({ accounts: [], categories: [], transactions: [], bills: [] });
+  const text = " ".repeat(MAX_BACKUP_BYTES - 10) + fileText({ accounts: [], categoryGroups: [], categories: [], transactions: [], bills: [] });
   assert.ok(text.length > MAX_BACKUP_BYTES);
   const result = parseBackup(text);
   assert.equal(result.ok, false);
@@ -203,7 +274,7 @@ test("unknown top-level and data fields are ignored", () => {
   const result = parseBackup(fileText(data, { signature: "abc" }));
   assert.ok(result.ok);
   assert.deepEqual(Object.keys(result.backup), ["app", "format", "exportedAt", "data"]);
-  assert.deepEqual(Object.keys(result.backup.data), ["accounts", "categories", "transactions", "bills"]);
+  assert.deepEqual(Object.keys(result.backup.data), ["accounts", "categoryGroups", "categories", "transactions", "bills"]);
 });
 
 test("output records are new objects, not the parsed ones", () => {
@@ -222,7 +293,7 @@ test("markup in a name is accepted as plain text, unchanged", () => {
 test("null for an optional field is rejected", () => {
   assertRejected((d) => (d.accounts[0].balanceAsOf = null), "accounts[0].balanceAsOf");
   assertRejected((d) => (d.transactions[0].categoryId = null), "transactions[0].categoryId");
-  assertRejected((d) => (d.categories[0].parentId = null), "categories[0].parentId");
+  assertRejected((d) => (d.categories[1].bucket = null), "categories[1].bucket");
 });
 
 test("a missing required field is rejected", () => {
@@ -390,33 +461,40 @@ test("a transaction's billId may point at a deleted bill", () => {
   assert.equal(result.backup.data.transactions[3].billId, RENT_BILL);
 });
 
-test("subcategory rules are enforced", () => {
-  // A sub of a sub.
-  assertRejected((d) => d.categories.push({ id: uuid(13), name: "Organic", kind: "expense", parentId: GROC, bucket: "want" }), "categories[3].parentId");
-  // Missing bucket on a subcategory, and a bucket on a top-level category.
-  assertRejected((d) => delete d.categories[1].bucket, "categories[1].bucket");
-  assertRejected((d) => (d.categories[0].bucket = "need"), "categories[0].bucket");
-  // Parent missing, self-parent, income parent, income child.
-  assertRejected((d) => (d.categories[1].parentId = uuid(404)), "categories[1].parentId");
-  assertRejected((d) => (d.categories[0].parentId = FOOD), "categories[0].parentId");
-  assertRejected((d) => (d.categories[1].parentId = PAY), "categories[1].parentId");
-  assertRejected((d) => d.categories.push({ id: uuid(14), name: "Bonus", kind: "income", parentId: FOOD, bucket: "want" }), "categories[3].kind");
+test("category group rules are enforced", () => {
+  // Every category needs a group that exists and is of the same kind.
+  assertRejected((d) => delete d.categories[0].groupId, "categories[0].groupId");
+  assertRejected((d) => (d.categories[0].groupId = uuid(404)), "categories[0].groupId");
+  assertRejected((d) => (d.categories[2].groupId = FOOD_GROUP), "categories[2].groupId");
+  // Groups need a name and a kind, and ids are unique.
+  assertRejected((d) => delete d.categoryGroups[0].name, "categoryGroups[0].name");
+  assertRejected((d) => (d.categoryGroups[1].kind = "transfer"), "categoryGroups[1].kind");
+  assertRejected((d) => (d.categoryGroups[1].id = FOOD_GROUP), "categoryGroups[1].id");
+  // A category can't point at another category as its group, and the old parentId is dropped.
+  assertRejected((d) => (d.categories[1].groupId = FOOD), "categories[1].groupId");
+  const result = assertAccepted((d) => (d.categories[1].parentId = FOOD));
+  assert.equal("parentId" in result.backup.data.categories[1], false);
+  // A budget type is optional, and only for expense categories.
+  assertAccepted((d) => delete d.categories[1].bucket);
+  assertRejected((d) => (d.categories[2].bucket = "need"), "categories[2].bucket");
+  // An empty group is fine.
+  assertAccepted((d) => d.categoryGroups.push({ id: uuid(42), name: "Fun", kind: "expense" }));
 });
 
 // --- Limits and error messages -----------------------------------------------------------------------------------
 
 test("per-table record limits are enforced", () => {
   const accounts = Array.from({ length: 1001 }, (_, i) => ({ id: uuid(1000 + i), name: `A${i}`, type: "cash", openingBalance: 0, createdAt: "2026-01-01T00:00:00.000" }));
-  const result = parseBackup(fileText({ accounts, categories: [], transactions: [], bills: [] }));
+  const result = parseBackup(fileText({ accounts, categoryGroups: [], categories: [], transactions: [], bills: [] }));
   assert.equal(result.ok, false);
   assert.ok(result.errors.some((e) => e.startsWith("accounts: has more than 1000 records")));
-  assert.ok(parseBackup(fileText({ accounts: accounts.slice(0, 1000), categories: [], transactions: [], bills: [] })).ok);
+  assert.ok(parseBackup(fileText({ accounts: accounts.slice(0, 1000), categoryGroups: [], categories: [], transactions: [], bills: [] })).ok);
 });
 
 test("errors never include values from the file and are capped at 20", () => {
   const secret = "SECRET-VALUE-123";
   const accounts = Array.from({ length: 30 }, (_, i) => ({ id: uuid(2000 + i), name: secret.repeat(10), type: secret, openingBalance: 0, createdAt: "2026-01-01T00:00:00.000" }));
-  const result = parseBackup(fileText({ accounts, categories: [], transactions: [], bills: [] }));
+  const result = parseBackup(fileText({ accounts, categoryGroups: [], categories: [], transactions: [], bills: [] }));
   assert.equal(result.ok, false);
   assert.equal(result.errors.length, 21);
   assert.equal(result.errors[20], "…and 40 more problems.");

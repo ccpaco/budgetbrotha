@@ -3,12 +3,13 @@ import { today, nowStamp } from "./dates.js";
 import { dueTransactions } from "./billing.js";
 import { computeBalances } from "./balances.js";
 import type { BackupData } from "./backup.js";
+import { groupLegacyCategories, type LegacyCategory } from "./categoryTree.js";
 
 export { signedAmount } from "./balances.js";
 
 export type AccountType = "checking" | "savings" | "credit" | "cash";
 export type TxType = "expense" | "income";
-// How essential a subcategory's spending is.
+// How essential a purchase category's spending is.
 export type Bucket = "need" | "want" | "investment";
 // Transactions can also move money between two accounts. Categories and bills only use TxType.
 export type TransactionType = TxType | "transfer";
@@ -27,12 +28,20 @@ export interface Account {
   createdAt: string;
 }
 
+// A group only organizes categories (Food holds Groceries and Dining Out). Transactions and bills point at
+// categories, never at groups, and groups don't nest.
+export interface CategoryGroup {
+  id: string;
+  name: string;
+  kind: TxType;
+}
+
 export interface Category {
   id: string;
   name: string;
   kind: TxType;
-  parentId?: string; // set on a subcategory; expense categories only, and only one level deep
-  bucket?: Bucket; // set on every subcategory
+  groupId: string; // always a group of the same kind
+  bucket?: Bucket; // optional, purchase (expense) categories only
 }
 
 export interface Transaction {
@@ -64,6 +73,7 @@ export interface Bill {
 export const db = new Dexie("BudgetBrotha") as Dexie & {
   accounts: EntityTable<Account, "id">;
   categories: EntityTable<Category, "id">;
+  categoryGroups: EntityTable<CategoryGroup, "id">;
   transactions: EntityTable<Transaction, "id">;
   bills: EntityTable<Bill, "id">;
 };
@@ -81,22 +91,42 @@ db.version(2).stores({
   bills: "id, accountId, categoryId",
 });
 
+// Version 3 replaced parent categories with groups: each old parent that had subcategories becomes a group
+// holding them, and every other category goes into a "General" group of its kind. See groupLegacyCategories.
+db.version(3)
+  .stores({ categoryGroups: "id, name, kind" })
+  .upgrade(async (tx) => {
+    const [legacy, transactions, bills] = await Promise.all([
+      tx.table<LegacyCategory>("categories").toArray(),
+      tx.table<Transaction>("transactions").toArray(),
+      tx.table<Bill>("bills").toArray(),
+    ]);
+    const used = new Set<string>();
+    for (const r of [...transactions, ...bills]) if (r.categoryId) used.add(r.categoryId);
+    const { groups, categories } = groupLegacyCategories(legacy, used, newId);
+    await tx.table("categories").clear();
+    await tx.table("categories").bulkAdd(categories);
+    await tx.table("categoryGroups").bulkAdd(groups);
+  });
+
 db.on("populate", (tx) => {
-  // Expense parents with their subcategories, then flat income categories.
-  const expenses: [string, [string, Bucket][]][] = [
-    ["Food", [["Groceries", "need"], ["Dining Out", "want"]]],
-    ["Housing", [["Rent or Mortgage", "need"], ["Utilities", "need"]]],
-    ["Transportation", [["Fuel", "need"], ["Maintenance", "need"]]],
-    ["Entertainment", [["Streaming", "want"], ["Events", "want"]]],
-    ["Savings & Investing", [["Retirement", "investment"], ["Brokerage", "investment"]]],
+  // Starter groups and their categories. Every category sits in a group of its own kind.
+  const starter: [TxType, string, [string, Bucket?][]][] = [
+    ["expense", "Food", [["Groceries", "need"], ["Dining Out", "want"]]],
+    ["expense", "Housing", [["Rent or Mortgage", "need"], ["Utilities", "need"]]],
+    ["expense", "Transportation", [["Fuel", "need"], ["Maintenance", "need"]]],
+    ["expense", "Entertainment", [["Streaming", "want"], ["Events", "want"]]],
+    ["expense", "Savings & Investing", [["Retirement", "investment"], ["Brokerage", "investment"]]],
+    ["income", "Income", [["Paycheck"], ["Other Income"]]],
   ];
+  const groups: CategoryGroup[] = [];
   const categories: Category[] = [];
-  for (const [parent, subs] of expenses) {
-    const parentId = newId();
-    categories.push({ id: parentId, name: parent, kind: "expense" });
-    for (const [name, bucket] of subs) categories.push({ id: newId(), name, kind: "expense", parentId, bucket });
+  for (const [kind, groupName, members] of starter) {
+    const groupId = newId();
+    groups.push({ id: groupId, name: groupName, kind });
+    for (const [name, bucket] of members) categories.push({ id: newId(), name, kind, groupId, ...(bucket ? { bucket } : {}) });
   }
-  for (const name of ["Paycheck", "Other Income"]) categories.push({ id: newId(), name, kind: "income" });
+  tx.table("categoryGroups").bulkAdd(groups);
   tx.table("categories").bulkAdd(categories);
 });
 
@@ -133,23 +163,25 @@ export async function accountBalances(): Promise<Map<string, number>> {
 // Every table, read inside one read-only transaction so the backup is a consistent snapshot even if
 // another tab writes (or a bill posts) part way through.
 export async function exportData(): Promise<BackupData> {
-  return db.transaction("r", db.accounts, db.categories, db.transactions, db.bills, async () => {
-    const [accounts, categories, transactions, bills] = await Promise.all([
+  return db.transaction("r", [db.accounts, db.categoryGroups, db.categories, db.transactions, db.bills], async () => {
+    const [accounts, categoryGroups, categories, transactions, bills] = await Promise.all([
       db.accounts.toArray(),
+      db.categoryGroups.toArray(),
       db.categories.toArray(),
       db.transactions.toArray(),
       db.bills.toArray(),
     ]);
-    return { accounts, categories, transactions, bills };
+    return { accounts, categoryGroups, categories, transactions, bills };
   });
 }
 
 // Restore: swaps every table for the backup's records in one read-write transaction. If anything fails
 // (a quota error, a duplicate key) Dexie aborts the whole transaction, so the existing data is left untouched.
 export async function replaceAllData(data: BackupData): Promise<void> {
-  await db.transaction("rw", db.accounts, db.categories, db.transactions, db.bills, async () => {
-    await Promise.all([db.accounts.clear(), db.categories.clear(), db.transactions.clear(), db.bills.clear()]);
+  await db.transaction("rw", [db.accounts, db.categoryGroups, db.categories, db.transactions, db.bills], async () => {
+    await Promise.all([db.accounts.clear(), db.categoryGroups.clear(), db.categories.clear(), db.transactions.clear(), db.bills.clear()]);
     await db.accounts.bulkAdd(data.accounts);
+    await db.categoryGroups.bulkAdd(data.categoryGroups);
     await db.categories.bulkAdd(data.categories);
     await db.transactions.bulkAdd(data.transactions);
     await db.bills.bulkAdd(data.bills);
