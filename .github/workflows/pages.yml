@@ -1,0 +1,66 @@
+# Builds the app and publishes it to GitHub Pages on every push to main.
+# js/ and vendor/ are build output (gitignored), so they are produced here, not committed.
+name: Deploy to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# Let a running deploy finish, but skip any queued ones older than the newest push.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      # npm ci runs the postinstall script, which copies dexie.mjs into vendor/.
+      - run: npm ci
+
+      # Compiles src/ to js/ and runs the unit tests; a failing test stops the deploy.
+      - run: npm test
+
+      # Copy only the files the browser needs into _site; src/, tests/, node_modules/ etc. stay out.
+      - name: Stage site
+        run: |
+          mkdir _site
+          cp *.html styles.css sw.js manifest.webmanifest _site/
+          cp -r icons js vendor _site/
+
+      # The service worker caches every file in APP_SHELL; if one is missing, offline install fails.
+      - name: Check service worker file list
+        run: |
+          missing=0
+          for f in $(sed -n '/^const APP_SHELL/,/^];/p' sw.js | grep -oE '"[^"]+"' | tr -d '"'); do
+            [ "$f" = "./" ] && continue
+            if [ ! -f "_site/$f" ]; then echo "Missing from site: $f"; missing=1; fi
+          done
+          exit $missing
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
