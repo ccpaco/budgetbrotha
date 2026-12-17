@@ -1,5 +1,5 @@
 import Dexie, { type EntityTable } from "dexie";
-import { today, nowStamp } from "./dates.js";
+import { today, nowStamp, monthOf } from "./dates.js";
 import { dueTransactions } from "./billing.js";
 import { computeBalances } from "./balances.js";
 import type { BackupData } from "./backup.js";
@@ -128,6 +128,42 @@ db.on("populate", (tx) => {
   }
   tx.table("categoryGroups").bulkAdd(groups);
   tx.table("categories").bulkAdd(categories);
+
+  // Starter accounts, bills and one transaction, so a fresh install shows how the pieces fit together.
+  // Everything here is ordinary data the user can edit or delete.
+  const categoryId = (name: string) => categories.find((c) => c.name === name)?.id;
+  const date = today();
+  const createdAt = nowStamp();
+  const checking: Account = { id: newId(), name: "Checking", type: "checking", openingBalance: 50000, createdAt: new Date().toISOString() };
+  // The card starts at zero; the ice cream purchase below brings it to -$50.
+  const card: Account = { id: newId(), name: "Credit Card", type: "credit", openingBalance: 0, createdAt: new Date().toISOString() };
+  tx.table("accounts").bulkAdd([checking, card]);
+
+  // Bills first post next month (lastPostedMonth = this month), so the starting balances stay as shown.
+  const bill = (name: string, amount: number): Bill => ({
+    id: newId(),
+    name,
+    type: "expense",
+    amount,
+    accountId: checking.id,
+    categoryId: categoryId("Utilities"),
+    dayOfMonth: 1,
+    lastPostedMonth: monthOf(date),
+    active: true,
+  });
+  tx.table("bills").bulkAdd([bill("Phone", 7500), bill("Internet", 10000)]);
+
+  const iceCream: Transaction = {
+    id: newId(),
+    date,
+    type: "expense",
+    amount: 5000,
+    accountId: card.id,
+    categoryId: categoryId("Dining Out"),
+    description: "A lot of ice cream",
+    createdAt,
+  };
+  tx.table("transactions").add(iceCream);
 });
 
 export const newId = () => crypto.randomUUID();
